@@ -1,4 +1,4 @@
-{ lib, pkgs, ... }:
+{ lib, ... }:
 
 {
   home.stateVersion = "26.11";
@@ -21,56 +21,7 @@
   # Hide unused launchers from the menu. vim and htop stay installed for the terminal.
   # kwalletmanager, kinfocenter, kmenuedit and drkonqi are required Plasma packages,
   # so only their menu entries are hidden.
-  # Plasma looks up data files in ~/.local/share before XDG_DATA_DIRS, and
-  # plasmashell puts plasma-workspace and breeze ahead of the system profile.
-  # Expose the solid #45596e defaults there so they are the ones actually read.
-  xdg.dataFile = (
-    let
-      solidLayout = pkgs.writeText "dvilos-default-desktop-layout.js" ''
-        loadTemplate("org.kde.plasma.desktop.defaultPanel")
-
-        var desktopsArray = desktopsForActivity(currentActivity());
-        for (var j = 0; j < desktopsArray.length; j++) {
-            desktopsArray[j].wallpaperPlugin = "org.kde.color";
-            desktopsArray[j].currentConfigGroup = ["Wallpaper", "org.kde.color", "General"];
-            desktopsArray[j].writeConfig("Color", "69,89,110");
-        }
-      '';
-      solidPng = pkgs.runCommand "dvilos-solid-45596e.png" { nativeBuildInputs = [ pkgs.imagemagick ]; } ''
-        magick -size 64x64 xc:'#45596e' PNG24:"$out"
-      '';
-      solidJpg = pkgs.runCommand "dvilos-solid-45596e.jpg" { nativeBuildInputs = [ pkgs.imagemagick ]; } ''
-        magick -size 64x64 xc:'#45596e' "$out"
-      '';
-      layouts = lib.listToAttrs (map (name: {
-        name = "plasma/look-and-feel/${name}/contents/layouts/org.kde.plasma.desktop-layout.js";
-        value.source = solidLayout;
-      }) [
-        "org.kde.breeze.desktop"
-        "org.kde.breezedark.desktop"
-        "org.kde.breezetwilight.desktop"
-        "com.github.vinceliuice.WhiteSur"
-        "com.github.vinceliuice.WhiteSur-alt"
-        "com.github.vinceliuice.WhiteSur-dark"
-      ]);
-      images = lib.listToAttrs (map (rel: {
-        name = "wallpapers/${rel}";
-        value.source = if lib.hasSuffix ".png" rel then solidPng else solidJpg;
-      }) [
-        "Next/contents/images/7680x2160.png"
-        "Next/contents/images/1440x2960.png"
-        "Next/contents/images/5120x2880.png"
-        "Next/contents/images_dark/7680x2160.png"
-        "Next/contents/images_dark/1440x2960.png"
-        "Next/contents/images_dark/5120x2880.png"
-        "WhiteSur/contents/images/3840x2160.jpg"
-        "WhiteSur/contents/images_dark/3840x2160.jpg"
-        "WhiteSur-dark/contents/images/3840x2160.jpg"
-        "WhiteSur-light/contents/images/3840x2160.jpg"
-      ]);
-    in
-    layouts // images
-  ) // lib.listToAttrs (map (name: {
+  xdg.dataFile = lib.listToAttrs (map (name: {
     name = "applications/${name}";
     value.text = ''
       [Desktop Entry]
@@ -92,7 +43,7 @@
 
   programs.plasma = {
     enable = true;
-    overrideConfig = true;
+    overrideConfig = false;
 
     workspace = {
       # Exact solid blue from user Mac (#45596e)
