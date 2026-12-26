@@ -52,8 +52,9 @@ THEMECONF
       for f in $out/share/systemd/user/*.service $out/lib/systemd/user/*.service; do
         [ -e "$f" ] || continue
         target=$(readlink -f "$f")
+        sed -e "s|^ExecStart=${pkgs.ghostty}/bin/ghostty|ExecStart=$out/bin/ghostty|"             "$target" > "$f.tmp"
         rm "$f"
-        sed -e "s|^ExecStart=${pkgs.ghostty}/bin/ghostty|ExecStart=$out/bin/ghostty|"             "$target" > "$f"
+        mv "$f.tmp" "$f"
       done
     '';
     meta = pkgs.ghostty.meta;
