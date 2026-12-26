@@ -1,10 +1,12 @@
-{ ... }:
+{ lib, ... }:
 
 {
   home.stateVersion = "26.11";
 
   # macOS-style shortcuts handled by Ghostty itself (Cmd/Option reach the terminal unchanged)
   xdg.configFile."ghostty/config.ghostty".text = ''
+    font-family = JetBrains Mono
+    font-size = 12
     keybind = super+c=copy_to_clipboard
     keybind = super+v=paste_from_clipboard
     keybind = super+a=select_all
@@ -14,6 +16,28 @@
     keybind = super+arrow_right=text:\x05
     keybind = alt+backspace=text:\x17
     keybind = super+backspace=text:\x15
+  '';
+
+  # Animated macOS-style dock (Crystal Dock) replaces the bottom Plasma panel
+  xdg.configFile."autostart/crystal-dock.desktop".text = ''
+    [Desktop Entry]
+    Type=Application
+    Name=Crystal Dock
+    Exec=crystal-dock
+    Icon=crystal-dock
+    Terminal=false
+    X-KDE-autostart-after=panel
+  '';
+
+  # Seed Crystal Dock config on first run (writable copy, so the dock can save changes):
+  # floating glass dock at the bottom with Dolphin, Ghostty and System Settings
+  home.activation.seedCrystalDockConfig = lib.hm.dag.entryBefore [ "writeBoundary" ] ''
+    if [ ! -e "$HOME/.config/crystal-dock" ]; then
+      $DRY_RUN_CMD mkdir -p "$HOME/.config/crystal-dock/KDE"
+      $DRY_RUN_CMD cp ${./crystal-dock/panel_1.conf} "$HOME/.config/crystal-dock/KDE/panel_1.conf"
+      $DRY_RUN_CMD cp ${./crystal-dock/appearance.conf} "$HOME/.config/crystal-dock/KDE/appearance.conf"
+      $DRY_RUN_CMD chmod -R u+w "$HOME/.config/crystal-dock"
+    fi
   '';
 
   programs.plasma = {
@@ -28,6 +52,15 @@
       colorScheme = "WhiteSur";
       theme = "WhiteSur";
       windowDecorations = { library = "org.kde.kwin.aurorae"; theme = "__aurorae__svg__WhiteSur"; };    };
+
+    fonts = {
+      general = { family = "Inter"; pointSize = 10; };
+      menu = { family = "Inter"; pointSize = 10; };
+      toolbar = { family = "Inter"; pointSize = 10; };
+      windowTitle = { family = "Inter"; pointSize = 10; };
+      small = { family = "Inter"; pointSize = 8; };
+      fixedWidth = { family = "JetBrains Mono"; pointSize = 10; };
+    };
 
     kwin = {
       titlebarButtons = {
@@ -58,30 +91,15 @@
         location = "top";
         height = 28;
         widgets = [
-          "org.kde.plasma.kickoff"
+          {
+            kickoff = {
+              icon = "view-grid-symbolic";
+            };
+          }
           "org.kde.plasma.appmenu"
           "org.kde.plasma.panelspacer"
           "org.kde.plasma.systemtray"
           "org.kde.plasma.digitalclock"
-        ];
-      }
-      # macOS-style floating centered bottom dock
-      {
-        location = "bottom";
-        floating = true;
-        lengthMode = "fit";
-        alignment = "center";
-        height = 48;
-        widgets = [
-          {
-            iconTasks = {
-              launchers = [
-                "applications:org.kde.dolphin.desktop"
-                "applications:com.mitchellh.ghostty.desktop"
-                "applications:systemsettings.desktop"
-              ];
-            };
-          }
         ];
       }
     ];

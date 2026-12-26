@@ -17,6 +17,47 @@ background=
 needsFullUserModel=false
 THEMECONF
   '';
+
+  # Ghostty with software OpenGL: avoids EGL BadMatch on UTM virtio-gpu-gl (virgl).
+  # The desktop file and D-Bus service are pointed at the wrapped binary so
+  # launches from the dock, KRunner or D-Bus activation also use software GL.
+  ghosttySoftware = pkgs.symlinkJoin {
+    name = "ghostty-${pkgs.ghostty.version}-software-gl";
+    paths = [ pkgs.ghostty ];
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    postBuild = ''
+      rm $out/bin/ghostty
+      makeWrapper ${pkgs.ghostty}/bin/ghostty $out/bin/ghostty \
+        --set LIBGL_ALWAYS_SOFTWARE 1
+
+      for f in $out/share/applications/*.desktop; do
+        target=$(readlink -f "$f")
+        rm "$f"
+        sed -e "s|^Exec=${pkgs.ghostty}/bin/ghostty|Exec=$out/bin/ghostty|" \
+            -e "s|^Exec=ghostty|Exec=$out/bin/ghostty|" \
+            -e "s|^TryExec=.*|TryExec=$out/bin/ghostty|" \
+            -e "s|^DBusActivatable=true|DBusActivatable=false|" \
+            "$target" > "$f"
+      done
+
+      for f in $out/share/dbus-1/services/*.service; do
+        [ -e "$f" ] || continue
+        target=$(readlink -f "$f")
+        rm "$f"
+        sed -e "s|^Exec=.*|Exec=$out/bin/ghostty --gtk-single-instance=true --initial-window=false|" \
+            -e "/^SystemdService=/d" \
+            "$target" > "$f"
+      done
+
+      for f in $out/share/systemd/user/*.service $out/lib/systemd/user/*.service; do
+        [ -e "$f" ] || continue
+        target=$(readlink -f "$f")
+        rm "$f"
+        sed -e "s|^ExecStart=${pkgs.ghostty}/bin/ghostty|ExecStart=$out/bin/ghostty|"             "$target" > "$f"
+      done
+    '';
+    meta = pkgs.ghostty.meta;
+  };
 in
 {
   # Graphics support (software rendering in the VM)
@@ -56,9 +97,25 @@ in
     pulse.enable = true;
   };
 
-  # Terminal and macOS theme assets
+  # Fonts: Inter (similar to San Francisco) for the UI, JetBrains Mono for the terminal
+  fonts.packages = with pkgs; [
+    inter
+    jetbrains-mono
+  ];
+  fonts.fontconfig = {
+    enable = true;
+    antialias = true;
+    hinting = {
+      enable = true;
+      style = "slight";
+    };
+    subpixel.rgba = "rgb";
+  };
+
+  # Terminal, dock and macOS theme assets
   environment.systemPackages = with pkgs; [
-    ghostty
+    ghosttySoftware
+    crystal-dock
     whitesur-kde
     whitesur-icon-theme
     whitesur-cursors
