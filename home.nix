@@ -3,6 +3,19 @@
 {
   home.stateVersion = "26.11";
 
+  # macOS-style shortcuts handled by Ghostty itself (Cmd/Option reach the terminal unchanged)
+  xdg.configFile."ghostty/config.ghostty".text = ''
+    keybind = super+c=copy_to_clipboard
+    keybind = super+v=paste_from_clipboard
+    keybind = super+a=select_all
+    keybind = alt+arrow_left=esc:b
+    keybind = alt+arrow_right=esc:f
+    keybind = super+arrow_left=text:\x01
+    keybind = super+arrow_right=text:\x05
+    keybind = alt+backspace=text:\x17
+    keybind = super+backspace=text:\x15
+  '';
+
   programs.plasma = {
     enable = true;
     overrideConfig = true;
@@ -22,6 +35,22 @@
         right = [ ];
       };
     };
+
+    # Natural scrolling (macOS direction), including UTM virtual pointer devices
+    input.mice = [
+      {
+        name = "QEMU QEMU USB Tablet";
+        vendorId = "0627";
+        productId = "0001";
+        naturalScroll = true;
+      }
+      {
+        name = "QEMU QEMU USB Mouse";
+        vendorId = "0627";
+        productId = "0001";
+        naturalScroll = true;
+      }
+    ];
 
     panels = [
       # macOS-style top menu bar
@@ -66,6 +95,7 @@
       # Snappier VM performance
       kdeglobals.KDE.AnimationDurationFactor = 0.25;
       kwinrc.Plugins.blurEnabled = false;
+      kcminputrc.Mouse.NaturalScroll = true;
     };
   };
 }
