@@ -1,8 +1,30 @@
-{ lib, ... }:
+{ lib, pkgs, ... }:
+
+let
+  # Solid #45596e replacements for Plasma default wallpaper images (Next & WhiteSur)
+  solidWallpapers = pkgs.runCommand "dvilos-solid-wallpapers" {
+    nativeBuildInputs = [ pkgs.imagemagick ];
+  } ''
+    mkdir -p $out
+    for d in ${pkgs.kdePackages.breeze}/share/wallpapers/*/ ${pkgs.whitesur-kde}/share/wallpapers/*/; do
+      name=$(basename "$d")
+      cp -rL "$d" "$out/$name"
+      chmod -R u+w "$out/$name"
+    done
+    find "$out" -type f \( -iname "*.png" -o -iname "*.jpg" -o -iname "*.jpeg" \) | while read -r f; do
+      case "$f" in
+        *.png|*.PNG) magick -size 64x64 xc:"#45596e" PNG24:"$f" ;;
+        *) magick -size 64x64 xc:"#45596e" "$f" ;;
+      esac
+    done
+  '';
+in
 
 {
   home.stateVersion = "26.11";
 
+  # Mask KSplash systemd unit and D-Bus activation so no splash screen ever launches
+  xdg.configFile."systemd/user/plasma-ksplash.service".text = "";
   # macOS-style shortcuts handled by Ghostty itself (Cmd/Option reach the terminal unchanged)
   xdg.configFile."ghostty/config.ghostty".text = ''
     font-family = JetBrains Mono
@@ -21,7 +43,17 @@
   # Hide unused launchers from the menu. vim and htop stay installed for the terminal.
   # kwalletmanager, kinfocenter, kmenuedit and drkonqi are required Plasma packages,
   # so only their menu entries are hidden.
-  xdg.dataFile = lib.listToAttrs (map (name: {
+  xdg.dataFile = {
+    "dbus-1/services/org.kde.KSplash.service".text = ''
+      [D-BUS Service]
+      Name=org.kde.KSplash
+      Exec=/run/current-system/sw/bin/true
+    '';
+    "wallpapers/Next".source = "${solidWallpapers}/Next";
+    "wallpapers/WhiteSur".source = "${solidWallpapers}/WhiteSur";
+    "wallpapers/WhiteSur-light".source = "${solidWallpapers}/WhiteSur-light";
+    "wallpapers/WhiteSur-dark".source = "${solidWallpapers}/WhiteSur-dark";
+  } // lib.listToAttrs (map (name: {
     name = "applications/${name}";
     value.text = ''
       [Desktop Entry]
