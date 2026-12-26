@@ -21,7 +21,7 @@
         {
           name = "Ghostty macOS shortcuts";
           application = {
-            only = [ "com.mitchellh.ghostty" "ghostty" "/ghostty/i" ];
+            only = [ "com.mitchellh.ghostty" "ghostty" "/(?i)ghostty/" ];
           };
           remap = {
             "Super-c" = "C-Shift-c";
@@ -41,7 +41,7 @@
         {
           name = "GUI apps macOS shortcuts";
           application = {
-            not = [ "com.mitchellh.ghostty" "ghostty" "/ghostty/i" ];
+            not = [ "com.mitchellh.ghostty" "ghostty" "/(?i)ghostty/" ];
           };
           remap = {
             "Super-c" = "C-c";
