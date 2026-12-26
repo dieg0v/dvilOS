@@ -10,7 +10,7 @@
   boot.loader.efi.canTouchEfiVariables = true;
 
   # Networking
-  networking.hostName = "dvilos";
+  networking.hostName = "dvilOS";
   networking.networkmanager.enable = true;
 
   # Time zone and Spanish locale
