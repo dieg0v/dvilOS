@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ pkgs, lib, ... }:
 
 let
   # Minimal SDDM login: Breeze layout on a solid #45596e background, no image
@@ -59,6 +59,57 @@ THEMECONF
     '';
     meta = pkgs.ghostty.meta;
   };
+  # Default Plasma layout and wallpapers with a solid #45596e background.
+  # Plain file overrides (no recompilation of KDE packages): the shell and
+  # look-and-feel directories are symlinks in the system profile, so each one is
+  # copied in full and only the layout script (or wallpaper image) is replaced.
+  defaultDesktopLayout = pkgs.writeText "dvilos-default-desktop-layout.js" ''
+    loadTemplate("org.kde.plasma.desktop.defaultPanel")
+
+    var desktopsArray = desktopsForActivity(currentActivity());
+    for (var j = 0; j < desktopsArray.length; j++) {
+        desktopsArray[j].wallpaperPlugin = "org.kde.color";
+        desktopsArray[j].currentConfigGroup = ["Wallpaper", "org.kde.color", "General"];
+        desktopsArray[j].writeConfig("Color", "69,89,110");
+    }
+  '';
+
+  dvilosPlasmaDefaults = lib.hiPrio (
+    pkgs.runCommand "dvilos-plasma-defaults" { nativeBuildInputs = [ pkgs.imagemagick ]; } ''
+      # Shell default layout (plasma-desktop)
+      mkdir -p $out/share/plasma
+      cp -rL ${pkgs.kdePackages.plasma-desktop}/share/plasma/shells $out/share/plasma/shells
+      chmod -R u+w $out
+      cp ${defaultDesktopLayout} $out/share/plasma/shells/org.kde.plasma.desktop/contents/main.js
+
+      # Look-and-feel layouts (plasma-workspace and WhiteSur)
+      mkdir -p $out/share/plasma/look-and-feel
+      for d in ${pkgs.kdePackages.plasma-workspace}/share/plasma/look-and-feel/*/ ${pkgs.whitesur-kde}/share/plasma/look-and-feel/*/; do
+        name=$(basename "$d")
+        cp -rL "$d" $out/share/plasma/look-and-feel/$name
+        chmod -R u+w $out/share/plasma/look-and-feel/$name
+        layout=$out/share/plasma/look-and-feel/$name/contents/layouts/org.kde.plasma.desktop-layout.js
+        if [ -e "$layout" ]; then
+          cp ${defaultDesktopLayout} "$layout"
+        fi
+      done
+
+      # Wallpaper pictures (Next from breeze, WhiteSur): solid #45596e
+      mkdir -p $out/share/wallpapers
+      for d in ${pkgs.kdePackages.breeze}/share/wallpapers/*/ ${pkgs.whitesur-kde}/share/wallpapers/*/; do
+        name=$(basename "$d")
+        cp -rL "$d" $out/share/wallpapers/$name
+        chmod -R u+w $out/share/wallpapers/$name
+      done
+      find $out/share/wallpapers -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \) | while read -r f; do
+        case "$f" in
+          *.png|*.PNG) magick -size 64x64 xc:'#45596e' PNG24:"$f" ;;
+          *) magick -size 64x64 xc:'#45596e' "$f" ;;
+        esac
+      done
+    ''
+  );
+
 in
 {
   # Graphics support (software rendering in the VM)
@@ -140,5 +191,6 @@ in
     whitesur-icon-theme
     whitesur-cursors
     sddmTheme
+    dvilosPlasmaDefaults
   ];
 }
