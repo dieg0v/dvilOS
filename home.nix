@@ -153,6 +153,8 @@ in
         Greeter.WallpaperPlugin = "org.kde.color";
         "Greeter/Wallpaper/org.kde.color/General".Color = "69,89,110";
       };
+      # Center KRunner on screen like macOS Spotlight
+      krunnerrc.General.FreeFloating = true;
       # Snappier VM performance
       kdeglobals.KDE.AnimationDurationFactor = 0.25;
       kwinrc.Plugins.blurEnabled = false;
