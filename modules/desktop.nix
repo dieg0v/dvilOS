@@ -88,7 +88,27 @@ in
     print-manager
     spectacle
     plasma-workspace-wallpapers
+    qrca
   ];
+
+  # kwalletmanager, kinfocenter, kmenuedit and drkonqi are required Plasma packages,
+  # so excludePackages cannot drop them; their launchers are hidden in home.nix.
+
+  # No suspend/hibernate: the VM does not wake reliably from S3.
+  # logind then reports suspend as unavailable, so SDDM and Plasma hide Sleep.
+  systemd.targets.sleep.enable = false;
+  systemd.targets.suspend.enable = false;
+  systemd.targets.hibernate.enable = false;
+  systemd.targets.hybrid-sleep.enable = false;
+  systemd.sleep.settings.Sleep = {
+    AllowSuspend = "no";
+    AllowHibernation = "no";
+    AllowHybridSleep = "no";
+    AllowSuspendThenHibernate = "no";
+  };
+
+  # Drop the NixOS Manual launcher
+  documentation.nixos.enable = false;
 
   # Audio
   security.rtkit.enable = true;
@@ -113,10 +133,9 @@ in
     subpixel.rgba = "rgb";
   };
 
-  # Terminal, dock and macOS theme assets
+  # Terminal and macOS theme assets
   environment.systemPackages = with pkgs; [
     ghosttySoftware
-    crystal-dock
     whitesur-kde
     whitesur-icon-theme
     whitesur-cursors

@@ -18,27 +18,28 @@
     keybind = super+backspace=text:\x15
   '';
 
-  # Animated macOS-style dock (Crystal Dock) replaces the bottom Plasma panel
-  xdg.configFile."autostart/crystal-dock.desktop".text = ''
-    [Desktop Entry]
-    Type=Application
-    Name=Crystal Dock
-    Exec=crystal-dock
-    Icon=crystal-dock
-    Terminal=false
-    X-KDE-autostart-after=panel
-  '';
-
-  # Seed Crystal Dock config on first run (writable copy, so the dock can save changes):
-  # floating glass dock at the bottom with Dolphin, Ghostty and System Settings
-  home.activation.seedCrystalDockConfig = lib.hm.dag.entryBefore [ "writeBoundary" ] ''
-    if [ ! -e "$HOME/.config/crystal-dock" ]; then
-      $DRY_RUN_CMD mkdir -p "$HOME/.config/crystal-dock/KDE"
-      $DRY_RUN_CMD cp ${./crystal-dock/panel_1.conf} "$HOME/.config/crystal-dock/KDE/panel_1.conf"
-      $DRY_RUN_CMD cp ${./crystal-dock/appearance.conf} "$HOME/.config/crystal-dock/KDE/appearance.conf"
-      $DRY_RUN_CMD chmod -R u+w "$HOME/.config/crystal-dock"
-    fi
-  '';
+  # Hide unused launchers from the menu. vim and htop stay installed for the terminal.
+  # kwalletmanager, kinfocenter, kmenuedit and drkonqi are required Plasma packages,
+  # so only their menu entries are hidden.
+  xdg.dataFile = lib.listToAttrs (map (name: {
+    name = "applications/${name}";
+    value.text = ''
+      [Desktop Entry]
+      Type=Application
+      Name=Hidden
+      Hidden=true
+      NoDisplay=true
+    '';
+  }) [
+    "vim.desktop"
+    "gvim.desktop"
+    "htop.desktop"
+    "org.kde.plasma.emojier.desktop"
+    "org.kde.kwalletmanager.desktop"
+    "org.kde.kinfocenter.desktop"
+    "org.kde.kmenuedit.desktop"
+    "org.kde.drkonqi.coredump.gui.desktop"
+  ]);
 
   programs.plasma = {
     enable = true;
