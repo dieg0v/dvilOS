@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Diego Vilariño"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "Muestra la versión de dvilOS y avisa de nuevas Releases en GitHub",
+        "Icon": "system-software-update",
+        "Id": "org.dvilos.updater",
+        "License": "MIT",
+        "Name": "Actualizaciones de dvilOS",
+        "Version": "@DVILOS_VERSION@"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

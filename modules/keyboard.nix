@@ -1,4 +1,4 @@
-{ ... }:
+{ dvilosLocal, ... }:
 
 {
   # App-aware macOS-style keyboard shortcuts via xremap (KDE Plasma 6 Wayland).
@@ -7,7 +7,7 @@
     enable = true;
     withKDE = true;
     serviceMode = "user";
-    userName = "diego";
+    userName = dvilosLocal.username;
     watch = true;
     config = {
       keymap = [

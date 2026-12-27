@@ -23,11 +23,32 @@
     autofirma-nix.url = "github:nix-community/autofirma-nix";
   };
 
-  outputs = { self, nixpkgs, home-manager, plasma-manager, xremap-flake, autofirma-nix, ... }: {
+  outputs = { self, nixpkgs, home-manager, plasma-manager, xremap-flake, autofirma-nix, ... }:
+  let
+    defaultLocal = {
+      hostname = "dvilOS";
+      username = "user";
+      fullName = "User";
+      authorizedKeys = [ ];
+    };
+
+    localPath = /etc/dvilos/local.nix;
+    dvilosLocal = defaultLocal // (
+      if builtins.pathExists localPath then import localPath else { }
+    );
+
+    hardwarePath = /etc/dvilos/hardware-configuration.nix;
+    hardwareModule =
+      if builtins.pathExists hardwarePath
+      then hardwarePath
+      else ./hardware-configuration.nix;
+  in
+  {
     nixosConfigurations.dvilOS = nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
-      specialArgs = { inherit autofirma-nix; };
+      specialArgs = { inherit autofirma-nix dvilosLocal; };
       modules = [
+        hardwareModule
         ./configuration.nix
         xremap-flake.nixosModules.default
         autofirma-nix.nixosModules.default
@@ -36,8 +57,9 @@
           home-manager.useGlobalPkgs = true;
           home-manager.useUserPackages = true;
           home-manager.backupFileExtension = "backup";
+          home-manager.extraSpecialArgs = { inherit dvilosLocal; };
           home-manager.sharedModules = [ plasma-manager.homeModules.plasma-manager ];
-          home-manager.users.diego = import ./home.nix;
+          home-manager.users.${dvilosLocal.username} = import ./home.nix;
         }
       ];
     };

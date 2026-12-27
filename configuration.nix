@@ -1,12 +1,15 @@
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, dvilosLocal, ... }:
 
+let
+  dvilosVersion = lib.strings.trim (builtins.readFile ./VERSION);
+in
 {
   imports = [
-    ./hardware-configuration.nix
     ./modules/desktop.nix
     ./modules/keyboard.nix
     ./modules/apps.nix
     ./modules/hardware-mac.nix
+    ./modules/updater.nix
   ];
 
   # Bootloader (UEFI)
@@ -22,10 +25,10 @@
     vendorName = "dvilOS";
     vendorId = "dvilos";
     extraOSReleaseArgs = {
-      VERSION = "0.1.0";
-      VERSION_ID = "0.1.0";
-      PRETTY_NAME = "dvilOS 0.1.0";
-      CPE_NAME = "cpe:/o:dvilos:dvilos:0.1.0";
+      VERSION = dvilosVersion;
+      VERSION_ID = dvilosVersion;
+      PRETTY_NAME = "dvilOS ${dvilosVersion}";
+      CPE_NAME = "cpe:/o:dvilos:dvilos:${dvilosVersion}";
       HOME_URL = "https://github.com/dieg0v/dvilOS";
       VENDOR_URL = "https://github.com/dieg0v/dvilOS";
       DOCUMENTATION_URL = "https://github.com/dieg0v/dvilOS";
@@ -33,31 +36,36 @@
       BUG_REPORT_URL = "https://github.com/dieg0v/dvilOS/issues";
     };
     extraLSBReleaseArgs = {
-      LSB_VERSION = "0.1.0";
-      DISTRIB_RELEASE = "0.1.0";
-      DISTRIB_DESCRIPTION = "dvilOS 0.1.0";
+      LSB_VERSION = dvilosVersion;
+      DISTRIB_RELEASE = dvilosVersion;
+      DISTRIB_DESCRIPTION = "dvilOS ${dvilosVersion}";
     };
   };
+
+  environment.etc."dvilos-version".text = "${dvilosVersion}
+";
 
   environment.etc."xdg/kcm-about-distrorc".text = ''
     [General]
     Name=dvilOS
-    Version=0.1.0
+    Version=${dvilosVersion}
     Website=https://github.com/dieg0v/dvilOS
     ShowBuild=false
   '';
 
   # Remove the underlying NixOS codename from the public OS identity.
   environment.etc."os-release".source = lib.mkForce (pkgs.writeText "os-release" (
-    lib.concatStringsSep "\n" (
+    lib.concatStringsSep "
+" (
       lib.filter (line: !(lib.hasPrefix "VERSION_CODENAME=" line)) (
-        lib.splitString "\n" config.environment.etc."os-release".text
+        lib.splitString "
+" config.environment.etc."os-release".text
       )
     )
   ));
 
   # Networking
-  networking.hostName = "dvilOS";
+  networking.hostName = dvilosLocal.hostname;
   networking.networkmanager.enable = true;
 
   # Time zone and Spanish locale
@@ -99,23 +107,21 @@
   # Compressed swap in RAM
   zramSwap.enable = true;
 
-  # User
-  users.users.diego = {
+  # Machine-local user identity comes from /etc/dvilos/local.nix (no passwords in repo).
+  users.mutableUsers = true;
+  users.users.${dvilosLocal.username} = {
     isNormalUser = true;
-    description = "Diego";
-    initialPassword = "diego";
+    description = dvilosLocal.fullName;
     extraGroups = [ "wheel" "networkmanager" ];
-    openssh.authorizedKeys.keys = [
-      "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQClbjgYZgKYFMu5ce0F0r9+LRYQarpGemE6Dt5b4Hq0KkH+MimzKPRnJAKdBkUot12d064bKAuSldNeXDrIHy4QEe/IuRgr3JDS5GfaODZwFMRtuUP8SMX82wBYhfTK8h7ghHybIosHMSqZ5nZay+VvKwEUGf2oNdbRlYx5hBlF72tIwfgOtFY9puiNnbMGKjcaAjDKOjs8vYvc1tOOLAsbfl/sSW00zL73PVMgKojmkp52tP4TpShbk6I5UD8JP3MZe1lJVBjUOucIBKKcep7FlDGkwvb/ylGhWKqwDB9ScURDtFN/CjFV3V/ggmuxkdcG0s/EdZ8c9YkDQ5S054OcVi8m44IknWB1LbBLZCBeOHMOM1zAoBZfC71o6BwL6A9arrxbq/Ak/BDhclvbzr3d0YxYCT3QxgZpmn27gz7EDxPIzCSCwlgtoB2MtktKFYoPmwye0MQxRBUvsGi8nQWrs4o7B4m6r81GZfRaAEDV/N9hisZU0tEzIca3pm9/1ts= diego@MacBookPro.local"
-    ];
+    openssh.authorizedKeys.keys = dvilosLocal.authorizedKeys;
   };
   security.sudo.wheelNeedsPassword = false;
 
   # Default ~/Data folder and Desktop shortcut
   systemd.tmpfiles.rules = [
-    "d /home/diego/Data 0755 diego users -"
-    "d /home/diego/Escritorio 0755 diego users -"
-    "L+ /home/diego/Escritorio/Data - - - - /home/diego/Data"
+    "d /home/${dvilosLocal.username}/Data 0755 ${dvilosLocal.username} users -"
+    "d /home/${dvilosLocal.username}/Escritorio 0755 ${dvilosLocal.username} users -"
+    "L+ /home/${dvilosLocal.username}/Escritorio/Data - - - - /home/${dvilosLocal.username}/Data"
   ];
 
   # Base packages

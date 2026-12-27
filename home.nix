@@ -327,6 +327,7 @@ in
           }
           "org.kde.plasma.appmenu"
           "org.kde.plasma.panelspacer"
+          "org.dvilos.updater"
           "org.kde.plasma.systemtray"
           "org.kde.plasma.digitalclock"
         ];

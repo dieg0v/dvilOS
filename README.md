@@ -52,5 +52,22 @@ A minimal, macOS-inspired NixOS desktop flake built on KDE Plasma 6, developed i
 Rebuild and activate the configuration:
 
 ```bash
-sudo nixos-rebuild switch --flake /etc/nixos#dvilOS
+sudo nixos-rebuild switch --impure --flake /etc/nixos#dvilOS
 ```
+
+## Machine-Local Configuration (`/etc/dvilos/`)
+
+Machine-specific identity lives outside this repository so the public flake stays free of usernames, passwords, and SSH keys:
+
+- `/etc/dvilos/local.nix`: sets `hostname`, `username`, `fullName`, and optional public `authorizedKeys` (passwords are never stored in Nix files; they live only as hashes in `/etc/shadow`).
+- `/etc/dvilos/hardware-configuration.nix`: machine-specific disk and hardware configuration.
+
+## Updating dvilOS
+
+System versions are tracked in the single `VERSION` file at the repository root and distributed via GitHub Releases:
+
+- **Top-bar widget**: displays the installed `dvilOS` version, checks for new Releases in the background every 6 hours, highlights available updates with an orange indicator dot, and asks for confirmation (with a Vorta backup shortcut) before updating.
+- **CLI**:
+  - `dvilos-update --check --human` — check GitHub Releases and update the local status cache.
+  - `dvilos-update` — fetch the latest GitHub Release over HTTPS and run `sudo nixos-rebuild switch --impure --flake /etc/nixos#dvilOS`.
+  - `dvilos-update --main` — update from the `main` branch instead of the latest Release.

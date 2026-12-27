@@ -1,4 +1,4 @@
-{ lib, pkgs, autofirma-nix, ... }:
+{ lib, pkgs, autofirma-nix, dvilosLocal, ... }:
 
 let
   grok-bot = pkgs.callPackage ../pkgs/grok-bot.nix { };
@@ -178,7 +178,7 @@ in
 
   # Docker daemon + user group access
   virtualisation.docker.enable = true;
-  users.users.diego.extraGroups = [ "docker" "libvirtd" ];
+  users.users.${dvilosLocal.username}.extraGroups = [ "docker" "libvirtd" ];
 
   # Virtual machines with Virt-Manager (QEMU/KVM, emulated TPM, USB redirection).
   # OVMF firmware is available by default in recent libvirtd.
