@@ -300,7 +300,7 @@ USAGE
       echo "=============================================="
 
       REBOOT_NEEDED=0
-      for item in kernel initrd kernel-modules; do
+      for item in kernel kernel-modules; do
         if [ -e "/run/booted-system/$item" ] && [ -e "/run/current-system/$item" ]; then
           if [ "$(readlink -f "/run/booted-system/$item")" != "$(readlink -f "/run/current-system/$item")" ]; then
             REBOOT_NEEDED=1

@@ -115,6 +115,56 @@ let
       ${pkgs.coreutils}/bin/ln -sfn "$defaults" "$dir/.dvilos-defaults"
     fi
   '';
+
+  seedPlasmaDesktop = pkgs.writeShellScript "dvilos-seed-plasma-desktop" ''
+    set -eu
+    state_dir="''${XDG_STATE_HOME:-$HOME/.local/state}/dvilos"
+    marker="$state_dir/plasma-seeded-v1"
+    appletsrc="''${XDG_CONFIG_HOME:-$HOME/.config}/plasma-org.kde.plasma.desktop-appletsrc"
+    ${pkgs.coreutils}/bin/mkdir -p "$state_dir"
+
+    # Never overwrite an already-seeded or existing user Plasma layout
+    if [ -f "$marker" ]; then
+      exit 0
+    fi
+    if [ -f "$appletsrc" ] && ${pkgs.gnugrep}/bin/grep -q "plugin=org.dvilos.updater" "$appletsrc"; then
+      printf "existing\n" > "$marker"
+      exit 0
+    fi
+
+    QDBUS="${pkgs.kdePackages.qttools}/bin/qdbus"
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+      if $QDBUS org.kde.plasmashell /PlasmaShell >/dev/null 2>&1; then
+        break
+      fi
+      sleep 1
+    done
+
+    $QDBUS org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+      desktops().forEach((d) => {
+        d.wallpaperPlugin = "org.kde.color";
+        d.currentConfigGroup = ["Wallpaper", "org.kde.color", "General"];
+        d.writeConfig("Color", "69,89,110");
+      });
+
+      panels().forEach((p) => p.remove());
+      const panel = new Panel();
+      panel.height = 28;
+      panel.floating = false;
+      panel.alignment = "center";
+      panel.location = "top";
+
+      const kickoff = panel.addWidget("org.kde.plasma.kickoff");
+      kickoff.currentConfigGroup = ["General"];
+      kickoff.writeConfig("icon", "dvilos");
+
+      panel.addWidget("org.kde.plasma.appmenu");
+      panel.addWidget("org.kde.plasma.panelspacer");
+      panel.addWidget("org.dvilos.updater");
+      panel.addWidget("org.kde.plasma.systemtray");
+      panel.addWidget("org.kde.plasma.digitalclock");
+    ' && printf "seeded\n" > "$marker"
+  '';
 in
 
 {
@@ -237,6 +287,12 @@ in
     run ${pkgs.coreutils}/bin/rm -f "${config.xdg.cacheHome}"/plasma_theme_*.kcache
   '';
 
+  # Non-destructive Plasma repair & one-time migrations (never deletes appletsrc
+  # or overwrites user clock, wallpaper, or desktop icon positions)
+  home.activation.migrateDvilosPlasmaConfig = lib.hm.dag.entryAfter [ "configure-plasma" "linkGeneration" ] ''
+    run ${pkgs.python3}/bin/python3 ${./files/migrate-plasma-appletsrc.py}
+  '';
+
   # macOS-style dock: bottom-center, translucent, zooming icons, intelligent auto-hide
   home.activation.seedCrystalDockConfig = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     run ${seedCrystalDock}
@@ -251,13 +307,33 @@ in
     };
     Service = {
       Type = "simple";
-      Environment = [ "XDG_CURRENT_DESKTOP=KDE" ];
+      Environment = [
+        "XDG_CURRENT_DESKTOP=KDE"
+        "XCURSOR_THEME=dvilOS-cursors"
+        "XCURSOR_SIZE=24"
+      ];
       ExecStartPre = "${seedCrystalDock}";
       ExecStart = "${pkgs.crystal-dock}/bin/crystal-dock";
       Restart = "on-failure";
       RestartSec = 2;
       # Keep applications launched from the dock running if the dock restarts.
       KillMode = "process";
+    };
+    Install = {
+      WantedBy = [ "plasma-workspace.target" ];
+    };
+  };
+
+  # Seed initial dvilOS Plasma panel & solid #45596e wallpaper once on fresh installs
+  systemd.user.services.dvilos-plasma-seed = {
+    Unit = {
+      Description = "Seed initial dvilOS Plasma top panel and wallpaper once";
+      PartOf = [ "plasma-workspace.target" ];
+      After = [ "plasma-plasmashell.service" ];
+    };
+    Service = {
+      Type = "oneshot";
+      ExecStart = "${seedPlasmaDesktop}";
     };
     Install = {
       WantedBy = [ "plasma-workspace.target" ];
@@ -285,8 +361,6 @@ in
     overrideConfig = false;
 
     workspace = {
-      # Exact solid blue from user Mac (#45596e)
-      wallpaperPlainColor = "69,89,110";
       iconTheme = "WhiteSur";
       cursor.theme = "dvilOS-cursors";
       colorScheme = "dvilOSLight";
@@ -327,26 +401,6 @@ in
         vendorId = "0627";
         productId = "0001";
         naturalScroll = true;
-      }
-    ];
-
-    panels = [
-      # macOS-style top menu bar
-      {
-        location = "top";
-        height = 28;
-        widgets = [
-          {
-            kickoff = {
-              icon = "dvilos";
-            };
-          }
-          "org.kde.plasma.appmenu"
-          "org.kde.plasma.panelspacer"
-          "org.dvilos.updater"
-          "org.kde.plasma.systemtray"
-          "org.kde.plasma.digitalclock"
-        ];
       }
     ];
 

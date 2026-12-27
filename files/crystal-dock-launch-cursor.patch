@@ -1,14 +1,31 @@
 --- a/src/view/program.cc
 +++ b/src/view/program.cc
-@@ -313,9 +313,11 @@
+@@ -26,6 +26,7 @@
+ #include <QProcess>
+ #include <QProcessEnvironment>
+ #include <QSettings>
+ #include <QTimer>
++#include <QWindow>
+ 
+ #include "display/window_system.h"
+ 
+@@ -313,9 +314,19 @@
  void Program::launch() {
    launching_ = true;
-   parent_->update();
++  parent_->setCursor(Qt::WaitCursor);
++  if (auto* window = parent_->windowHandle()) {
++    window->setCursor(Qt::WaitCursor);
++  }
 +  QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+   parent_->update();
    launch(command_);
    QTimer::singleShot(kLaunchingAcknowledgementDurationMs,
                       [this] {
 +                       QGuiApplication::restoreOverrideCursor();
++                       parent_->unsetCursor();
++                       if (auto* window = parent_->windowHandle()) {
++                         window->unsetCursor();
++                       }
                         launching_ = false; parent_->update();
                       });
  }
