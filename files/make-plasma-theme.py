@@ -30,21 +30,56 @@ def read(path):
 def write(path, text):
     (root / path).write_bytes(gzip.compress(text.encode("utf-8"), mtime=0))
 
-# WhiteSur's Plasma theme uses white text, so opaque popups use its dark
-# opaque background color. Preserve the original shadows and edge highlights.
+# Light, opaque popups with subtle borders. Preserve the original shadows.
 dialog = read("dialogs/background.svgz")
 old = "opacity:0.35;fill:#cccccc;fill-opacity:1"
 assert dialog.count(old) == 6, dialog.count(old)
-dialog = dialog.replace(old, "opacity:1;fill:#333333;fill-opacity:1")
+dialog = dialog.replace(old, "opacity:1;fill:#f5f5f7;fill-opacity:1")
+assert dialog.count("opacity:0.35;fill:#ffffff") == 5
+dialog = dialog.replace("opacity:0.35;fill:#ffffff", "opacity:1;fill:#d1d1d6")
 
-tooltip = read("widgets/tooltip.svgz")
-old1 = "opacity:0.65;fill:#242424;fill-opacity:1"
-old2 = "fill:#242424;opacity:0.65;fill-opacity:1"
-assert tooltip.count(old1) == 5, tooltip.count(old1)
-assert tooltip.count(old2) == 1, tooltip.count(old2)
-tooltip = tooltip.replace(old1, "opacity:1;fill:#333333;fill-opacity:1")
-tooltip = tooltip.replace(old2, "fill:#333333;opacity:1;fill-opacity:1")
+# Reuse the dialog background so tooltips have the same outer border without inner seams.
+tooltip = dialog
 
 for prefix in ["", "translucent/", "opaque/", "solid/"]:
     write(prefix + "dialogs/background.svgz", dialog)
     write(prefix + "widgets/tooltip.svgz", tooltip)
+
+# Keep the top bar translucent, but lighten it so dark text and icons remain readable.
+for prefix in ["", "translucent/"]:
+    path = prefix + "widgets/panel-background.svgz"
+    panel = read(path)
+    assert panel.count("opacity:0.35;fill:#ffffff") == 3
+    panel = panel.replace("opacity:0.35;fill:#ffffff", "opacity:0.7;fill:#f5f5f7")
+    write(path, panel)
+
+for prefix in ["opaque/", "solid/"]:
+    path = prefix + "widgets/panel-background.svgz"
+    panel = read(path)
+    assert panel.count('style="fill:#333333"') == 3
+    write(path, panel.replace('style="fill:#333333"', 'style="fill:#f5f5f7"'))
+
+# Use the same light color scheme as the rest of dvilOS.
+colors = Path(sys.argv[2]).read_text(encoding="utf-8")
+out = []
+group = ""
+for line in colors.splitlines():
+    if line.startswith("["):
+        group = line
+    elif "=" in line:
+        key, value = line.split("=", 1)
+        if group == "[Colors:Window]" and key == "BackgroundNormal":
+            line = key + "=245,245,247"
+        elif group == "[Colors:Complementary]":
+            if key == "BackgroundNormal":
+                line = key + "=245,245,247"
+            elif key == "BackgroundAlternate":
+                line = key + "=236,236,239"
+            elif key == "ForegroundNormal":
+                line = key + "=29,29,31"
+            elif key == "ForegroundInactive":
+                line = key + "=120,120,120"
+    out.append(line)
+
+for path in ["colors", "solid/colors"]:
+    (root / path).write_text("\n".join(out) + "\n", encoding="utf-8")

@@ -39,7 +39,7 @@ let
   } ''
     cp -rL ${pkgs.whitesur-kde}/share/plasma/desktoptheme/WhiteSur $out
     chmod -R u+w $out
-    python3 ${./files/make-plasma-theme.py} $out
+    python3 ${./files/make-plasma-theme.py} $out ${dvilosColors}
   '';
 
   # Solid #45596e replacements for Plasma default wallpaper images (Next & WhiteSur)
