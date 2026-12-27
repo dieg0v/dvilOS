@@ -51,17 +51,26 @@ THEMECONF
     meta = pkgs.kdePackages.dolphin.meta;
   });
 
-  # Ghostty with software OpenGL: avoids EGL BadMatch on UTM virtio-gpu-gl (virgl).
+  virtioGpuDetection = import ../pkgs/virtio-gpu-detection.nix pkgs;
+  ghosttyLauncher = pkgs.writeShellScript "ghostty-dvilos" ''
+    ${virtioGpuDetection}
+
+    if [ "$virtio_gpu" = 1 ] && [ "$hardware_gpu" = 0 ]; then
+      export LIBGL_ALWAYS_SOFTWARE=1
+    fi
+
+    exec ${pkgs.ghostty}/bin/ghostty "$@"
+  '';
+
+  # Ghostty with software OpenGL only on UTM virtio-gpu-gl: avoids EGL BadMatch on virgl.
   # The desktop file and D-Bus service are pointed at the wrapped binary so
   # launches from the dock, KRunner or D-Bus activation also use software GL.
   ghosttySoftware = pkgs.symlinkJoin {
     name = "ghostty-${pkgs.ghostty.version}-software-gl";
     paths = [ pkgs.ghostty ];
-    nativeBuildInputs = [ pkgs.makeWrapper ];
     postBuild = ''
       rm $out/bin/ghostty
-      makeWrapper ${pkgs.ghostty}/bin/ghostty $out/bin/ghostty \
-        --set LIBGL_ALWAYS_SOFTWARE 1
+      ln -s ${ghosttyLauncher} $out/bin/ghostty
 
       for f in $out/share/applications/*.desktop; do
         target=$(readlink -f "$f")
