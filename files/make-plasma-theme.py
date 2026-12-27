@@ -10,7 +10,7 @@ metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
 plugin = metadata["KPlugin"]
 plugin["Id"] = "dvilOS"
 plugin["Name"] = "dvilOS"
-plugin["Description"] = "dvilOS desktop theme with opaque menus and popups"
+plugin["Description"] = "dvilOS desktop theme with pure white opaque menus and popups"
 plugin.pop("Name[zh_CN]", None)
 plugin.pop("Description[zh_CN]", None)
 metadata_path.write_text(json.dumps(metadata, indent=4, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -30,13 +30,13 @@ def read(path):
 def write(path, text):
     (root / path).write_bytes(gzip.compress(text.encode("utf-8"), mtime=0))
 
-# Light, opaque popups with subtle borders. Preserve the original shadows.
+# Pure white opaque popups with subtle borders. Preserve the original shadows.
 dialog = read("dialogs/background.svgz")
 old = "opacity:0.35;fill:#cccccc;fill-opacity:1"
 assert dialog.count(old) == 6, dialog.count(old)
-dialog = dialog.replace(old, "opacity:1;fill:#f5f5f7;fill-opacity:1")
+dialog = dialog.replace(old, "opacity:1;fill:#ffffff;fill-opacity:1")
 assert dialog.count("opacity:0.35;fill:#ffffff") == 5
-dialog = dialog.replace("opacity:0.35;fill:#ffffff", "opacity:1;fill:#d1d1d6")
+dialog = dialog.replace("opacity:0.35;fill:#ffffff", "opacity:1;fill:#d8d8dc")
 
 # Reuse the dialog background so tooltips have the same outer border without inner seams.
 tooltip = dialog
@@ -57,16 +57,15 @@ for prefix in ["opaque/", "solid/"]:
     path = prefix + "widgets/panel-background.svgz"
     panel = read(path)
     assert panel.count('style="fill:#333333"') == 3
-    write(path, panel.replace('style="fill:#333333"', 'style="fill:#f5f5f7"'))
+    write(path, panel.replace('style="fill:#333333"', 'style="fill:#ffffff"'))
 
-# Fix menu, popup, and list item highlights on light (#f5f5f7) backgrounds.
+# Fix menu, popup, and list item highlights on white (#ffffff) backgrounds.
 # WhiteSur hardcoded translucent white (fill:#ffffff; opacity:0.15/0.2) for dark popups,
 # which is invisible on light menus. Use crisp macOS blue (#007aff) highlights instead.
 viewitem_path = root / "widgets/viewitem.svg"
 viewitem = viewitem_path.read_text(encoding="utf-8")
 hover_marker = 'id="hover-center"'
 selhover_marker = 'id="selected+hover-center"'
-# Split before hover-center's opening element to treat selected, hover, and selected+hover distinctly
 hover_split = viewitem.rfind("<", 0, viewitem.index(hover_marker))
 selhover_split = viewitem.rfind("<", 0, viewitem.index(selhover_marker))
 part_selected = viewitem[:hover_split]
@@ -100,7 +99,7 @@ menubar = menubar.replace('style="opacity:0.15"', 'style="opacity:0.22"')
 menubar = menubar.replace('style="opacity:0.25"', 'style="opacity:0.35"')
 write("widgets/menubaritem.svgz", menubar)
 
-# Use the same light color scheme as the rest of dvilOS.
+# Pure white Plasma menu/popup colors while preserving dark text and subtle input surfaces.
 colors = Path(sys.argv[2]).read_text(encoding="utf-8")
 out = []
 group = ""
@@ -110,12 +109,14 @@ for line in colors.splitlines():
     elif "=" in line:
         key, value = line.split("=", 1)
         if group == "[Colors:Window]" and key == "BackgroundNormal":
-            line = key + "=245,245,247"
+            line = key + "=255,255,255"
+        elif group in ("[Colors:Header]", "[Colors:Header][Inactive]") and key == "BackgroundNormal":
+            line = key + "=255,255,255"
         elif group == "[Colors:Complementary]":
             if key == "BackgroundNormal":
-                line = key + "=245,245,247"
+                line = key + "=255,255,255"
             elif key == "BackgroundAlternate":
-                line = key + "=236,236,239"
+                line = key + "=245,245,247"
             elif key == "ForegroundNormal":
                 line = key + "=29,29,31"
             elif key == "ForegroundInactive":

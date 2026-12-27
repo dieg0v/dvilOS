@@ -1,0 +1,8 @@
+DolphinColumnsView,
+DolphinColumnsView > QWidget#qt_scrollarea_viewport,
+DolphinColumnsView > QWidget#qt_scrollarea_viewport > QWidget,
+DolphinColumnsView > QScrollArea,
+DolphinColumnsView > QScrollArea > QWidget#qt_scrollarea_viewport,
+DolphinColumnsView > QScrollArea > QWidget#qt_scrollarea_viewport > QWidget {
+    background-color: #ffffff;
+}

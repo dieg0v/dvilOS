@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 
 let
   dvilosCursors = pkgs.callPackage ../pkgs/dvilos-cursors.nix { };
@@ -19,6 +19,37 @@ background=
 needsFullUserModel=false
 THEMECONF
   '';
+
+  # Dolphin with a pure white background in the empty area to the right of Miller columns
+  dolphinStyled = lib.hiPrio (pkgs.symlinkJoin {
+    name = "dolphin-${pkgs.kdePackages.dolphin.version}-white-columns";
+    paths = [ pkgs.kdePackages.dolphin ];
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    postBuild = ''
+      rm $out/bin/dolphin
+      makeWrapper ${pkgs.kdePackages.dolphin}/bin/dolphin $out/bin/dolphin \
+        --add-flags "-stylesheet ${../files/dolphin.qss}"
+
+      for f in $out/share/applications/*.desktop; do
+        [ -e "$f" ] || continue
+        target=$(readlink -f "$f")
+        rm "$f"
+        sed -e "s|^Exec=${pkgs.kdePackages.dolphin}/bin/dolphin|Exec=$out/bin/dolphin|" \
+            -e "s|^Exec=dolphin|Exec=$out/bin/dolphin|" \
+            "$target" > "$f"
+      done
+
+      for f in $out/share/dbus-1/services/*.service; do
+        [ -e "$f" ] || continue
+        target=$(readlink -f "$f")
+        rm "$f"
+        sed -e "s|^Exec=${pkgs.kdePackages.dolphin}/bin/dolphin|Exec=$out/bin/dolphin|" \
+            -e "s|^Exec=dolphin|Exec=$out/bin/dolphin|" \
+            "$target" > "$f"
+      done
+    '';
+    meta = pkgs.kdePackages.dolphin.meta;
+  });
 
   # Ghostty with software OpenGL: avoids EGL BadMatch on UTM virtio-gpu-gl (virgl).
   # The desktop file and D-Bus service are pointed at the wrapped binary so
@@ -137,6 +168,7 @@ in
 
   # Terminal and macOS theme assets
   environment.systemPackages = with pkgs; [
+    dolphinStyled
     ghosttySoftware
     fuzzel
     whitesur-kde

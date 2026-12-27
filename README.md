@@ -2,6 +2,8 @@
 
 A minimal, macOS-inspired NixOS desktop flake built on KDE Plasma 6, developed iteratively in UTM with the goal of producing a custom bootable ISO.
 
+![dvilOS desktop with Fuzzel launcher](docs/desktop-spotlight.png)
+
 ## Design & Highlights
 
 - **Minimal macOS-inspired KDE Plasma 6**: light Finder-style color scheme (`dvilOSLight`, `#007aff` accent), solid `#45596e` desktop/lock/SDDM background, translucent top menu bar, opaque light popups and menus (`#f5f5f7`), left-aligned traffic-light window controls, and no dock.
