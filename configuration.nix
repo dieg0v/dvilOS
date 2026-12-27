@@ -10,6 +10,7 @@
 
   # Bootloader (UEFI)
   boot.loader.systemd-boot.enable = true;
+  boot.loader.systemd-boot.configurationLimit = 5;
   boot.loader.efi.canTouchEfiVariables = true;
 
   # dvilOS identity. Keep the underlying NixOS release untouched because
@@ -79,6 +80,13 @@
   };
 
   # Nix settings
+  # Automatically clean old NixOS generations and free store space
+  nix.gc = {
+    automatic = true;
+    dates = "weekly";
+    options = "--delete-older-than 14d";
+  };
+
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
   nixpkgs.config.allowUnfree = true;
 
