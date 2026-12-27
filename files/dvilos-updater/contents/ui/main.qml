@@ -184,7 +184,7 @@ PlasmoidItem {
                     spacing: 8
 
                     Kirigami.Icon {
-                        source: "system-update-symbolic"
+                        source: "dvilos"
                         Layout.preferredWidth: 22
                         Layout.preferredHeight: 22
                     }

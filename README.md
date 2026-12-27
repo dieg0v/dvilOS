@@ -1,4 +1,8 @@
-# dvilOS
+<p align="center">
+  <img src="docs/dvilos-logo.png" alt="dvilOS logo" width="112" height="112" />
+</p>
+
+<h1 align="center">dvilOS</h1>
 
 A minimal, macOS-inspired NixOS desktop flake built on KDE Plasma 6.
 

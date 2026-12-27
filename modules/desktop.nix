@@ -2,6 +2,7 @@
 
 let
   dvilosCursors = pkgs.callPackage ../pkgs/dvilos-cursors.nix { };
+  dvilosIcons = pkgs.callPackage ../pkgs/dvilos-icons.nix { };
 
   # Minimal SDDM login: Breeze layout on a solid #45596e background, no image
   sddmTheme = pkgs.runCommand "dvilos-sddm-theme" { } ''
@@ -108,7 +109,10 @@ in
   nixpkgs.overlays = [
     (final: prev: {
       crystal-dock = prev.crystal-dock.overrideAttrs (old: {
-        patches = (old.patches or [ ]) ++ [ ../files/crystal-dock-kwin-slide.patch ];
+        patches = (old.patches or [ ]) ++ [
+          ../files/crystal-dock-kwin-slide.patch
+          ../files/crystal-dock-launch-cursor.patch
+        ];
       });
     })
   ];
@@ -198,6 +202,12 @@ in
     subpixel.rgba = "rgb";
   };
 
+  # Ensure Wayland, XWayland, GTK, Qt, and Electron apps all pick up dvilOS-cursors
+  environment.sessionVariables = {
+    XCURSOR_THEME = "dvilOS-cursors";
+    XCURSOR_SIZE = "24";
+  };
+
   # Terminal and macOS theme assets
   environment.systemPackages = with pkgs; [
     dolphinStyled
@@ -207,6 +217,7 @@ in
     whitesur-icon-theme
     whitesur-cursors
     dvilosCursors
+    dvilosIcons
     crystal-dock
     sddmTheme
   ];

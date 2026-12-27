@@ -1,0 +1,14 @@
+--- a/src/view/program.cc
++++ b/src/view/program.cc
+@@ -313,9 +313,11 @@
+ void Program::launch() {
+   launching_ = true;
+   parent_->update();
++  QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+   launch(command_);
+   QTimer::singleShot(kLaunchingAcknowledgementDurationMs,
+                      [this] {
++                       QGuiApplication::restoreOverrideCursor();
+                        launching_ = false; parent_->update();
+                      });
+ }

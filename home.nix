@@ -131,6 +131,11 @@ in
     videos = "${config.home.homeDirectory}/Videos";
   };
 
+  home.sessionVariables = {
+    XCURSOR_THEME = "dvilOS-cursors";
+    XCURSOR_SIZE = "24";
+  };
+
   home.pointerCursor = {
     enable = true;
     name = "dvilOS-cursors";
@@ -333,7 +338,7 @@ in
         widgets = [
           {
             kickoff = {
-              icon = "view-grid-symbolic";
+              icon = "dvilos";
             };
           }
           "org.kde.plasma.appmenu"

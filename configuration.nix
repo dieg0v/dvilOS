@@ -28,6 +28,7 @@ in
       VERSION = dvilosVersion;
       VERSION_ID = dvilosVersion;
       PRETTY_NAME = "dvilOS ${dvilosVersion}";
+      LOGO = "dvilos";
       CPE_NAME = "cpe:/o:dvilos:dvilos:${dvilosVersion}";
       HOME_URL = "https://github.com/dieg0v/dvilOS";
       VENDOR_URL = "https://github.com/dieg0v/dvilOS";
@@ -50,6 +51,7 @@ in
     Name=dvilOS
     Version=${dvilosVersion}
     Website=https://github.com/dieg0v/dvilOS
+    LogoPath=/run/current-system/sw/share/icons/hicolor/scalable/apps/dvilos.svg
     ShowBuild=false
   '';
 
