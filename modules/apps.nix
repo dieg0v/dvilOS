@@ -140,5 +140,6 @@ in
 
     # Media
     spotify
+    vlc
   ];
 }

@@ -20,7 +20,7 @@ A minimal, macOS-inspired NixOS desktop flake built on KDE Plasma 6, developed i
 - **Office & Utilities**: LibreOffice (Qt6 + `es_ES` dictionary), Okular, Gwenview, Kate, KCalc, Ark, AutoFirma, Configurador FNMT
 - **Downloads**: Motrix
 - **Backups**: Vorta (BorgBackup), for Time Machine-style incremental backups
-- **Media**: Spotify
+- **Media**: Spotify, VLC
 - **Virtualization**: Virt-Manager with libvirt, QEMU/KVM, swtpm, and SPICE USB redirection
 
 ## Hardware
