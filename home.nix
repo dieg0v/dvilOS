@@ -1,6 +1,39 @@
-{ lib, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
 let
+  hiddenLaunchers = {
+    "vim.desktop" = pkgs.vim;
+    "gvim.desktop" = pkgs.vim;
+    "htop.desktop" = pkgs.htop;
+    "org.kde.plasma.emojier.desktop" = pkgs.kdePackages.plasma-desktop;
+    "org.kde.kwalletmanager.desktop" = pkgs.kdePackages.kwalletmanager;
+    "org.kde.kinfocenter.desktop" = pkgs.kdePackages.kinfocenter;
+    "org.kde.kmenuedit.desktop" = pkgs.kdePackages.kmenuedit;
+    "org.kde.drkonqi.coredump.gui.desktop" = pkgs.kdePackages.drkonqi;
+    "kdesystemsettings.desktop" = pkgs.kdePackages.systemsettings;
+    "cups.desktop" = pkgs.cups;
+  };
+
+  # KService discards Hidden=true entries and then falls back to the system
+  # launcher. Preserve the original entry and mark it NoDisplay instead.
+  hiddenLauncherFiles = lib.mapAttrs' (name: pkg: {
+    name = "applications/${name}";
+    value.source = pkgs.runCommand "hidden-${name}" { } ''
+      awk '
+        /^\[/ { main = ($0 == "[Desktop Entry]") }
+        main && /^(Hidden|NoDisplay)=/ { next }
+        { print }
+        $0 == "[Desktop Entry]" { print "NoDisplay=true" }
+      ' ${pkg}/share/applications/${name} > $out
+    '';
+  }) hiddenLaunchers;
+
+  dvilosColors = pkgs.runCommand "dvilos-light-colors" {
+    nativeBuildInputs = [ pkgs.python3 ];
+  } ''
+    python3 ${./files/make-colors.py} ${pkgs.whitesur-kde}/share/color-schemes/WhiteSur.colors $out
+  '';
+
   # Solid #45596e replacements for Plasma default wallpaper images (Next & WhiteSur)
   solidWallpapers = pkgs.runCommand "dvilos-solid-wallpapers" {
     nativeBuildInputs = [ pkgs.imagemagick ];
@@ -92,25 +125,22 @@ in
     "wallpapers/WhiteSur".source = "${solidWallpapers}/WhiteSur";
     "wallpapers/WhiteSur-light".source = "${solidWallpapers}/WhiteSur-light";
     "wallpapers/WhiteSur-dark".source = "${solidWallpapers}/WhiteSur-dark";
-  } // lib.listToAttrs (map (name: {
-    name = "applications/${name}";
-    value.text = ''
-      [Desktop Entry]
-      Type=Application
-      Name=Hidden
-      Hidden=true
-      NoDisplay=true
+    "dolphin/view_properties/global/.directory".text = ''
+      [Dolphin]
+      Version=4
+      ViewMode=3
+      ZoomLevel=-1
+
+      [Settings]
+      HiddenFilesShown=true
     '';
-  }) [
-    "vim.desktop"
-    "gvim.desktop"
-    "htop.desktop"
-    "org.kde.plasma.emojier.desktop"
-    "org.kde.kwalletmanager.desktop"
-    "org.kde.kinfocenter.desktop"
-    "org.kde.kmenuedit.desktop"
-    "org.kde.drkonqi.coredump.gui.desktop"
-  ]);
+    "color-schemes/dvilOSLight.colors".source = dvilosColors;
+    "kxmlgui5/dolphin/dolphinui.rc".source = ./files/dolphinui.rc;
+  } // hiddenLauncherFiles;
+
+  home.activation.applyDvilosColors = lib.hm.dag.entryAfter [ "configure-plasma" "linkGeneration" ] ''
+    run ${pkgs.python3}/bin/python3 ${./files/apply-colors.py} ${dvilosColors} "${config.xdg.configHome}/kdeglobals"
+  '';
 
   programs.plasma = {
     enable = true;
@@ -121,7 +151,7 @@ in
       wallpaperPlainColor = "69,89,110";
       iconTheme = "WhiteSur";
       cursor.theme = "WhiteSur-cursors";
-      colorScheme = "WhiteSur";
+      colorScheme = "dvilOSLight";
       theme = "WhiteSur";
       windowDecorations = { library = "org.kde.kwin.aurorae"; theme = "__aurorae__svg__WhiteSur"; };    };
 
@@ -194,6 +224,25 @@ in
     };
 
     configFile = {
+      # Dolphin: Miller columns (ViewMode=3), 16 px icons, hidden files visible
+      dolphinrc = {
+        General.GlobalViewProps = true;
+        ColumnsMode = {
+          IconSize = 16;
+          PreviewSize = 16;
+        };
+        CompactMode = {
+          IconSize = 16;
+          PreviewSize = 16;
+        };
+      };
+
+      kwinrc."org.kde.kdecoration2" = {
+        ButtonsOnLeft = "XIA";
+        ButtonsOnRight = "";
+        NoPlugin = false;
+      };
+
       # Disable KDE splash loader
       ksplashrc.KSplash = {
         Engine = "none";

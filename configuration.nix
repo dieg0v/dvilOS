@@ -1,4 +1,4 @@
-{ config, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
 {
   imports = [
@@ -10,6 +10,48 @@
   # Bootloader (UEFI)
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
+
+  # dvilOS identity. Keep the underlying NixOS release untouched because
+  # system.nixos.release and codeName are read-only.
+  system.nixos = {
+    distroName = "dvilOS";
+    distroId = "dvilos";
+    vendorName = "dvilOS";
+    vendorId = "dvilos";
+    extraOSReleaseArgs = {
+      VERSION = "0.1.0";
+      VERSION_ID = "0.1.0";
+      PRETTY_NAME = "dvilOS 0.1.0";
+      CPE_NAME = "cpe:/o:dvilos:dvilos:0.1.0";
+      HOME_URL = "https://github.com/dieg0v/dvilOS";
+      VENDOR_URL = "https://github.com/dieg0v/dvilOS";
+      DOCUMENTATION_URL = "https://github.com/dieg0v/dvilOS";
+      SUPPORT_URL = "https://github.com/dieg0v/dvilOS/issues";
+      BUG_REPORT_URL = "https://github.com/dieg0v/dvilOS/issues";
+    };
+    extraLSBReleaseArgs = {
+      LSB_VERSION = "0.1.0";
+      DISTRIB_RELEASE = "0.1.0";
+      DISTRIB_DESCRIPTION = "dvilOS 0.1.0";
+    };
+  };
+
+  environment.etc."xdg/kcm-about-distrorc".text = ''
+    [General]
+    Name=dvilOS
+    Version=0.1.0
+    Website=https://github.com/dieg0v/dvilOS
+    ShowBuild=false
+  '';
+
+  # Remove the underlying NixOS codename from the public OS identity.
+  environment.etc."os-release".source = lib.mkForce (pkgs.writeText "os-release" (
+    lib.concatStringsSep "\n" (
+      lib.filter (line: !(lib.hasPrefix "VERSION_CODENAME=" line)) (
+        lib.splitString "\n" config.environment.etc."os-release".text
+      )
+    )
+  ));
 
   # Networking
   networking.hostName = "dvilOS";
