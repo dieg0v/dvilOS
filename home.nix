@@ -40,10 +40,49 @@ in
     keybind = super+backspace=text:\x15
   '';
 
+  # Iconless macOS Spotlight-style launcher (Fuzzel), replaces KRunner
+  xdg.configFile."fuzzel/fuzzel.ini".text = ''
+    [main]
+    font=Inter:size=13
+    icons-enabled=no
+    prompt="  "
+    placeholder=Buscar...
+    width=44
+    lines=8
+    horizontal-pad=20
+    vertical-pad=14
+    inner-pad=8
+    line-height=26
+    layer=overlay
+    exit-on-keyboard-focus-loss=yes
+
+    [colors]
+    background=f5f5f7ee
+    text=1d1d1fff
+    prompt=6e6e73ff
+    placeholder=8e8e93ff
+    input=1d1d1fff
+    match=007affff
+    selection=007affff
+    selection-text=ffffffff
+    selection-match=ffffffff
+    border=d1d1d6ff
+
+    [border]
+    width=1
+    radius=14
+  '';
+
   # Hide unused launchers from the menu. vim and htop stay installed for the terminal.
   # kwalletmanager, kinfocenter, kmenuedit and drkonqi are required Plasma packages,
   # so only their menu entries are hidden.
   xdg.dataFile = {
+    # KRunner is part of plasma-workspace and cannot be uninstalled; block its D-Bus activation
+    "dbus-1/services/org.kde.krunner.service".text = ''
+      [D-BUS Service]
+      Name=org.kde.krunner
+      Exec=/run/current-system/sw/bin/true
+    '';
     "dbus-1/services/org.kde.KSplash.service".text = ''
       [D-BUS Service]
       Name=org.kde.KSplash
@@ -137,6 +176,23 @@ in
       }
     ];
 
+    # Alt+Space (Cmd+Space arrives as Alt+Space via xremap) opens Fuzzel
+    hotkeys.commands."launch-fuzzel" = {
+      name = "Spotlight (Fuzzel)";
+      key = "Alt+Space";
+      command = "fuzzel";
+    };
+
+    shortcuts = {
+      # Unbind KRunner (defaults: Alt+Space, Alt+F2, Search)
+      "services/org.kde.krunner.desktop" = {
+        _launch = [ ];
+        RunClipboard = [ ];
+      };
+      # Tapping Meta alone must not open the application launcher; keep Alt+F1
+      plasmashell."activate application launcher" = "Alt+F1";
+    };
+
     configFile = {
       # Disable KDE splash loader
       ksplashrc.KSplash = {
@@ -153,8 +209,8 @@ in
         Greeter.WallpaperPlugin = "org.kde.color";
         "Greeter/Wallpaper/org.kde.color/General".Color = "69,89,110";
       };
-      # Center KRunner on screen like macOS Spotlight
-      krunnerrc.General.FreeFloating = true;
+      # Do not open the top-left menu when tapping Cmd/Meta alone
+      kwinrc.ModifierOnlyShortcuts.Meta = "";
       # Snappier VM performance
       kdeglobals.KDE.AnimationDurationFactor = 0.25;
       kwinrc.Plugins.blurEnabled = false;

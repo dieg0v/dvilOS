@@ -136,6 +136,7 @@ in
   # Terminal and macOS theme assets
   environment.systemPackages = with pkgs; [
     ghosttySoftware
+    fuzzel
     whitesur-kde
     whitesur-icon-theme
     whitesur-cursors
