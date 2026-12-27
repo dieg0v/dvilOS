@@ -54,7 +54,7 @@ for line in open(src, encoding="utf-8"):
         elif group and group.startswith("[Colors:") and group not in ("[Colors:Complementary]", "[Colors:Selection]"):
             if key == "ForegroundNormal":
                 value = dark
-            elif key in ("DecorationFocus", "ForegroundActive", "ForegroundLink"):
+            elif key in ("DecorationFocus", "DecorationHover", "ForegroundActive", "ForegroundLink"):
                 value = blue
         if value is not None:
             line = key + "=" + value

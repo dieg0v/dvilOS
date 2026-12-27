@@ -28,6 +28,8 @@ let
     '';
   }) hiddenLaunchers;
 
+  dvilosCursors = pkgs.callPackage ./pkgs/dvilos-cursors.nix { };
+
   dvilosColors = pkgs.runCommand "dvilos-light-colors" {
     nativeBuildInputs = [ pkgs.python3 ];
   } ''
@@ -63,6 +65,15 @@ in
 
 {
   home.stateVersion = "26.11";
+
+  home.pointerCursor = {
+    enable = true;
+    name = "dvilOS-cursors";
+    package = dvilosCursors;
+    size = 24;
+    gtk.enable = true;
+    x11.enable = true;
+  };
 
   # Mask KSplash systemd unit and D-Bus activation so no splash screen ever launches
   xdg.configFile."systemd/user/plasma-ksplash.service".text = "";
@@ -164,7 +175,7 @@ in
       # Exact solid blue from user Mac (#45596e)
       wallpaperPlainColor = "69,89,110";
       iconTheme = "WhiteSur";
-      cursor.theme = "WhiteSur-cursors";
+      cursor.theme = "dvilOS-cursors";
       colorScheme = "dvilOSLight";
       theme = "dvilOS";
       windowDecorations = { library = "org.kde.kwin.aurorae"; theme = "__aurorae__svg__WhiteSur"; };    };
@@ -257,6 +268,18 @@ in
         NoPlugin = false;
       };
 
+      # Disable bouncing app icon beside cursor on launch; use dvilOS retro hourglass for busy cursors
+      klaunchrc = {
+        BusyCursorSettings = {
+          Bouncing = false;
+          Blinking = false;
+          Timeout = 5;
+        };
+        FeedbackStyle = {
+          BusyCursor = false;
+        };
+      };
+
       # Disable KDE splash loader
       ksplashrc.KSplash = {
         Engine = "none";
@@ -277,7 +300,7 @@ in
       # Snappier VM performance
       kdeglobals.KDE.AnimationDurationFactor = 0.25;
       kwinrc.Plugins.blurEnabled = false;
-      kcminputrc.Mouse.NaturalScroll = true;
+      kcminputrc.Mouse = { NaturalScroll = true; cursorTheme = "dvilOS-cursors"; cursorSize = 24; };
     };
   };
 }

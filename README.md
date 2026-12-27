@@ -1,0 +1,45 @@
+# dvilOS
+
+A minimal, macOS-inspired NixOS desktop flake built on KDE Plasma 6, developed iteratively in UTM with the goal of producing a custom bootable ISO.
+
+## Design & Highlights
+
+- **Minimal macOS-inspired KDE Plasma 6**: light Finder-style color scheme (`dvilOSLight`, `#007aff` accent), solid `#45596e` desktop/lock/SDDM background, translucent top menu bar, opaque light popups and menus (`#f5f5f7`), left-aligned traffic-light window controls, and no dock.
+- **Iconless Spotlight launcher**: [Fuzzel](https://codeberg.org/dnkl/fuzzel) bound to `Cmd+Space` (via `xremap` -> `Alt+Space`), with KRunner disabled and Meta-tap menu trigger turned off.
+- **macOS keyboard shortcuts**: system-wide `xremap` keymap translating `Cmd` shortcuts to Linux equivalents while keeping `Cmd`/`Option` native in Ghostty.
+- **Custom retro cursor**: `dvilOS-cursors` inherits WhiteSur cursors and replaces busy/loading cursors (`wait`, `progress`, `left_ptr_watch`, etc.) with a pixel-art rotating hourglass; Plasma's bouncing launch icon is disabled.
+- **Default workspace**: Ghostty as the default terminal, Dolphin configured for Miller columns with hidden files shown, and a declarative `~/Data` directory with a shortcut on `~/Escritorio/Data`.
+
+## Installed Applications
+
+- **Browsers**: Firefox (with AutoFirma & FNMT policies), Google Chrome
+- **Development**: Cursor, Zed, Ghostty, Docker + Docker Compose, lazydocker, Gitnuro, FileZilla, Beekeeper Studio, Grok Bot (`pkgs/grok-bot.nix`)
+- **Communication & Calendar**: Thunderbird, Telegram
+- **Office & Utilities**: LibreOffice (Qt6 + `es_ES` dictionary), Okular, Gwenview, Kate, KCalc, Ark, AutoFirma, Configurador FNMT
+- **Downloads**: Motrix
+
+## Repository Layout
+
+```text
+.
+├── flake.nix                  # Flake inputs (nixpkgs, home-manager, plasma-manager, xremap, autofirma-nix)
+├── configuration.nix          # Base system, dvilOS branding, locale, user, and ~/Data tmpfiles
+├── hardware-configuration.nix # Hardware and filesystem mounts
+├── home.nix                   # Home Manager + Plasma 6, Fuzzel, Ghostty, cursor, and theme setup
+├── modules/
+│   ├── desktop.nix            # Plasma 6, SDDM theme, PipeWire, fonts, Ghostty software-GL wrapper
+│   ├── keyboard.nix           # macOS-style xremap keybindings
+│   └── apps.nix               # Desktop, dev, office, Docker, and Spanish e-signature tools
+├── pkgs/
+│   ├── dvilos-cursors.nix     # Custom cursor theme with retro rotating hourglass busy cursor
+│   └── grok-bot.nix           # Official Linux .deb package for Grok Bot
+└── files/                     # Color scheme, Plasma SVG theme patcher, hourglass generator, Dolphin UI
+```
+
+## Usage
+
+Rebuild and activate the configuration:
+
+```bash
+sudo nixos-rebuild switch --flake /etc/nixos#dvilOS
+```

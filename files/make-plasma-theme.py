@@ -59,6 +59,47 @@ for prefix in ["opaque/", "solid/"]:
     assert panel.count('style="fill:#333333"') == 3
     write(path, panel.replace('style="fill:#333333"', 'style="fill:#f5f5f7"'))
 
+# Fix menu, popup, and list item highlights on light (#f5f5f7) backgrounds.
+# WhiteSur hardcoded translucent white (fill:#ffffff; opacity:0.15/0.2) for dark popups,
+# which is invisible on light menus. Use crisp macOS blue (#007aff) highlights instead.
+viewitem_path = root / "widgets/viewitem.svg"
+viewitem = viewitem_path.read_text(encoding="utf-8")
+hover_marker = 'id="hover-center"'
+selhover_marker = 'id="selected+hover-center"'
+# Split before hover-center's opening element to treat selected, hover, and selected+hover distinctly
+hover_split = viewitem.rfind("<", 0, viewitem.index(hover_marker))
+selhover_split = viewitem.rfind("<", 0, viewitem.index(selhover_marker))
+part_selected = viewitem[:hover_split]
+part_hover = viewitem[hover_split:selhover_split]
+part_selhover = viewitem[selhover_split:]
+
+old_vi_15 = "color:#3daee6;opacity:0.15;fill:#ffffff"
+old_vi_20 = "color:#3daee6;opacity:0.2;fill:#ffffff"
+assert part_selected.count(old_vi_15) == 9, part_selected.count(old_vi_15)
+assert part_hover.count(old_vi_15) == 9, part_hover.count(old_vi_15)
+assert part_selhover.count(old_vi_20) == 9, part_selhover.count(old_vi_20)
+
+part_selected = part_selected.replace(old_vi_15, "color:#007aff;opacity:0.88;fill:#007aff")
+part_hover = part_hover.replace(old_vi_15, "color:#007aff;opacity:0.22;fill:#007aff")
+part_selhover = part_selhover.replace(old_vi_20, "color:#007aff;opacity:0.96;fill:#007aff")
+viewitem_path.write_text(part_selected + part_hover + part_selhover, encoding="utf-8")
+
+listitem_path = root / "widgets/listitem.svg"
+listitem = listitem_path.read_text(encoding="utf-8")
+old_li_15 = "color:#3daee9;opacity:0.15;fill:#ffffff"
+old_li_20 = "color:#3daee9;opacity:0.2;fill:#ffffff"
+assert listitem.count(old_li_15) == 9, listitem.count(old_li_15)
+assert listitem.count(old_li_20) == 9, listitem.count(old_li_20)
+listitem = listitem.replace(old_li_15, "color:#007aff;opacity:0.22;fill:#007aff")
+listitem = listitem.replace(old_li_20, "color:#007aff;opacity:0.35;fill:#007aff")
+listitem_path.write_text(listitem, encoding="utf-8")
+
+menubar = read("widgets/menubaritem.svgz")
+menubar = menubar.replace('class="ColorScheme-Text"', 'class="ColorScheme-Highlight"')
+menubar = menubar.replace('style="opacity:0.15"', 'style="opacity:0.22"')
+menubar = menubar.replace('style="opacity:0.25"', 'style="opacity:0.35"')
+write("widgets/menubaritem.svgz", menubar)
+
 # Use the same light color scheme as the rest of dvilOS.
 colors = Path(sys.argv[2]).read_text(encoding="utf-8")
 out = []

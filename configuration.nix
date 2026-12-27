@@ -102,6 +102,13 @@
   };
   security.sudo.wheelNeedsPassword = false;
 
+  # Default ~/Data folder and Desktop shortcut
+  systemd.tmpfiles.rules = [
+    "d /home/diego/Data 0755 diego users -"
+    "d /home/diego/Escritorio 0755 diego users -"
+    "L+ /home/diego/Escritorio/Data - - - - /home/diego/Data"
+  ];
+
   # Base packages
   environment.systemPackages = with pkgs; [
     git

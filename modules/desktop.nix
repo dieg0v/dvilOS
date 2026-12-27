@@ -1,6 +1,8 @@
 { pkgs, ... }:
 
 let
+  dvilosCursors = pkgs.callPackage ../pkgs/dvilos-cursors.nix { };
+
   # Minimal SDDM login: Breeze layout on a solid #45596e background, no image
   sddmTheme = pkgs.runCommand "dvilos-sddm-theme" { } ''
     mkdir -p $out/share/sddm/themes
@@ -140,6 +142,7 @@ in
     whitesur-kde
     whitesur-icon-theme
     whitesur-cursors
+    dvilosCursors
     sddmTheme
   ];
 }
