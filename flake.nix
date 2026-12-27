@@ -30,6 +30,9 @@
       username = "user";
       fullName = "User";
       authorizedKeys = [ ];
+      timezone = "Europe/Madrid";
+      locale = "es_ES.UTF-8";
+      keymap = "es";
     };
 
     localPath = /etc/dvilos/local.nix;

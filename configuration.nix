@@ -68,23 +68,23 @@ in
   networking.hostName = dvilosLocal.hostname;
   networking.networkmanager.enable = true;
 
-  # Time zone and Spanish locale
-  time.timeZone = "Europe/Madrid";
-  i18n.defaultLocale = "es_ES.UTF-8";
+  # Time zone, locale, and keyboard layout
+  time.timeZone = dvilosLocal.timezone;
+  i18n.defaultLocale = dvilosLocal.locale;
   i18n.extraLocaleSettings = {
-    LC_ADDRESS = "es_ES.UTF-8";
-    LC_IDENTIFICATION = "es_ES.UTF-8";
-    LC_MEASUREMENT = "es_ES.UTF-8";
-    LC_MONETARY = "es_ES.UTF-8";
-    LC_NAME = "es_ES.UTF-8";
-    LC_NUMERIC = "es_ES.UTF-8";
-    LC_PAPER = "es_ES.UTF-8";
-    LC_TELEPHONE = "es_ES.UTF-8";
-    LC_TIME = "es_ES.UTF-8";
+    LC_ADDRESS = dvilosLocal.locale;
+    LC_IDENTIFICATION = dvilosLocal.locale;
+    LC_MEASUREMENT = dvilosLocal.locale;
+    LC_MONETARY = dvilosLocal.locale;
+    LC_NAME = dvilosLocal.locale;
+    LC_NUMERIC = dvilosLocal.locale;
+    LC_PAPER = dvilosLocal.locale;
+    LC_TELEPHONE = dvilosLocal.locale;
+    LC_TIME = dvilosLocal.locale;
   };
-  console.keyMap = "es";
+  console.keyMap = dvilosLocal.keymap;
   services.xserver.xkb = {
-    layout = "es";
+    layout = dvilosLocal.keymap;
     variant = "";
   };
 
@@ -120,8 +120,8 @@ in
   # Default ~/Data folder and Desktop shortcut
   systemd.tmpfiles.rules = [
     "d /home/${dvilosLocal.username}/Data 0755 ${dvilosLocal.username} users -"
-    "d /home/${dvilosLocal.username}/Escritorio 0755 ${dvilosLocal.username} users -"
-    "L+ /home/${dvilosLocal.username}/Escritorio/Data - - - - /home/${dvilosLocal.username}/Data"
+    "d /home/${dvilosLocal.username}/Desktop 0755 ${dvilosLocal.username} users -"
+    "L+ /home/${dvilosLocal.username}/Desktop/Data - - - - /home/${dvilosLocal.username}/Data"
   ];
 
   # Base packages

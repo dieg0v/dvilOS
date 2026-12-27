@@ -1,6 +1,8 @@
 # dvilOS
 
-A minimal, macOS-inspired NixOS desktop flake built on KDE Plasma 6, developed iteratively in UTM with the goal of producing a custom bootable ISO.
+A minimal, macOS-inspired NixOS desktop flake built on KDE Plasma 6.
+
+dvilOS runs on any x86_64 PC or laptop with UEFI, and comes tuned out of the box for Intel MacBooks without a T2 chip (Broadcom Wi-Fi/Bluetooth, trackpad gestures, and macOS-style shortcuts).
 
 ![dvilOS desktop with Fuzzel launcher](docs/desktop-spotlight.png)
 
@@ -10,7 +12,7 @@ A minimal, macOS-inspired NixOS desktop flake built on KDE Plasma 6, developed i
 - **Iconless Spotlight launcher**: [Fuzzel](https://codeberg.org/dnkl/fuzzel) bound to `Cmd+Space` (via `xremap` -> `Alt+Space`), with KRunner disabled and Meta-tap menu trigger turned off.
 - **macOS keyboard shortcuts**: system-wide `xremap` keymap translating `Cmd` shortcuts to Linux equivalents while keeping `Cmd`/`Option` native in Ghostty.
 - **Custom retro cursor**: `dvilOS-cursors` inherits WhiteSur cursors and replaces busy/loading cursors (`wait`, `progress`, `left_ptr_watch`, etc.) with a pixel-art rotating hourglass; Plasma's bouncing launch icon is disabled.
-- **Default workspace**: Ghostty as the default terminal, Dolphin configured for Miller columns with hidden files shown, and a declarative `~/Data` directory with a shortcut on `~/Escritorio/Data`.
+- **Default workspace**: Ghostty as the default terminal, Dolphin configured for Miller columns with hidden files shown, and a declarative `~/Data` directory with a shortcut on `~/Desktop/Data`.
 
 ## Installed Applications
 
@@ -57,10 +59,26 @@ sudo nixos-rebuild switch --impure --flake /etc/nixos#dvilOS
 
 ## Machine-Local Configuration (`/etc/dvilos/`)
 
-Machine-specific identity lives outside this repository so the public flake stays free of usernames, passwords, and SSH keys:
+Machine-specific identity and regional settings live outside this repository so the public flake stays free of usernames, passwords, and SSH keys:
 
-- `/etc/dvilos/local.nix`: sets `hostname`, `username`, `fullName`, and optional public `authorizedKeys` (passwords are never stored in Nix files; they live only as hashes in `/etc/shadow`).
+- `/etc/dvilos/local.nix`: sets `hostname`, `username`, `fullName`, optional public `authorizedKeys`, `timezone`, `locale`, and `keymap` (passwords are never stored in Nix files; they live only as hashes in `/etc/shadow`).
 - `/etc/dvilos/hardware-configuration.nix`: machine-specific disk and hardware configuration.
+
+Example `/etc/dvilos/local.nix`:
+
+```nix
+{
+  hostname = "dvilOS";
+  username = "user";
+  fullName = "User";
+  authorizedKeys = [ ];
+  timezone = "Europe/Madrid";
+  locale = "es_ES.UTF-8";
+  keymap = "es";
+}
+```
+
+If omitted, `timezone`, `locale`, and `keymap` default to the values shown above. `keymap` sets both the console and graphical keyboard layouts.
 
 ## Updating dvilOS
 
