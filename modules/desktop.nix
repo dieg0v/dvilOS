@@ -94,6 +94,16 @@ THEMECONF
   };
 in
 {
+  # Animate Crystal Dock show/hide through KWin's slidingpopups effect.
+  # The overlay makes the system package and the user service use the same build.
+  nixpkgs.overlays = [
+    (final: prev: {
+      crystal-dock = prev.crystal-dock.overrideAttrs (old: {
+        patches = (old.patches or [ ]) ++ [ ../files/crystal-dock-kwin-slide.patch ];
+      });
+    })
+  ];
+
   # Graphics support (software rendering in the VM)
   hardware.graphics.enable = true;
 

@@ -405,10 +405,11 @@ in
       };
       # Do not open the top-left menu when tapping Cmd/Meta alone
       kwinrc.ModifierOnlyShortcuts.Meta = "";
-      # Snappier VM performance
-      kdeglobals.KDE.AnimationDurationFactor = 0.25;
+      # Smooth desktop animations without feeling sluggish
+      kdeglobals.KDE.AnimationDurationFactor = 0.85;
       kwinrc.Plugins = {
         blurEnabled = false;
+        slidingpopupsEnabled = true;
         overviewEnabled = true;
       };
       kcminputrc.Mouse = { NaturalScroll = true; cursorTheme = "dvilOS-cursors"; cursorSize = 24; };

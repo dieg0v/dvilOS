@@ -1,0 +1,185 @@
+diff -ruN /nix/store/9vn6xkf355xq5rr5j8il3rhnz9cm85zw-source/src/display/kde_auto_hide_manager.cc /tmp/cd-patch/src/display/kde_auto_hide_manager.cc
+--- a/src/display/kde_auto_hide_manager.cc
++++ b/src/display/kde_auto_hide_manager.cc
+@@ -17,6 +17,8 @@
+  */
+ 
+ #include <iostream>
++#include <unordered_map>
++#include <QVariant>
+ 
+ #include <qpa/qplatformwindow_p.h>
+ 
+@@ -41,6 +43,114 @@
+   autoHideManager->setAutoHide = KdeAutoHideManager::setAutoHide;
+ }
+ 
++
++namespace {
++
++extern "C" const struct wl_interface wl_surface_interface;
++
++const struct wl_message slide_requests[] = {
++  { "commit", "", nullptr },
++  { "set_location", "u", nullptr },
++  { "set_offset", "i", nullptr },
++  { "release", "", nullptr },
++};
++const struct wl_interface slide_interface = {
++  "org_kde_kwin_slide", 1, 4, slide_requests, 0, nullptr
++};
++const struct wl_interface* slide_types[] = {
++  &slide_interface, &wl_surface_interface, &wl_surface_interface
++};
++const struct wl_message slide_manager_requests[] = {
++  { "create", "no", slide_types },
++  { "unset", "o", slide_types + 2 },
++};
++const struct wl_interface slide_manager_interface = {
++  "org_kde_kwin_slide_manager", 1, 2, slide_manager_requests, 0, nullptr
++};
++
++struct wl_proxy* slide_manager = nullptr;
++
++struct SlideState {
++  struct wl_surface* surface;
++  struct wl_proxy* slide;
++  Qt::Edge edge;
++};
++std::unordered_map<QWidget*, SlideState> slides;
++
++void releaseSlide(struct wl_proxy* slide) {
++  if (slide) {
++    wl_proxy_marshal_flags(slide, 3, nullptr, wl_proxy_get_version(slide),
++                           WL_MARSHAL_FLAG_DESTROY);
++  }
++}
++
++uint32_t slideLocation(Qt::Edge edge) {
++  switch (edge) {
++    case Qt::LeftEdge: return 0;
++    case Qt::TopEdge: return 1;
++    case Qt::RightEdge: return 2;
++    default: return 3;
++  }
++}
++
++}  // namespace
++
++/* static */ void KdeAutoHideManager::bindSlideManager(
++    struct wl_registry* registry, uint32_t name) {
++  slide_manager = static_cast<struct wl_proxy*>(
++      wl_registry_bind(registry, name, &slide_manager_interface, 1));
++}
++
++/* static */ void KdeAutoHideManager::registerSlide(QWidget* widget, Qt::Edge edge) {
++  if (!slide_manager || !widget->windowHandle()) {
++    return;
++  }
++  auto* waylandWindow = widget->windowHandle()
++      ->nativeInterface<QNativeInterface::Private::QWaylandWindow>();
++  if (!waylandWindow) {
++    return;
++  }
++  auto* surface = waylandWindow->surface();
++  if (!surface) {
++    return;
++  }
++
++  auto it = slides.find(widget);
++  if (it != slides.end()) {
++    if (it->second.surface == surface) {
++      if (it->second.edge != edge) {
++        wl_proxy_marshal_flags(it->second.slide, 1, nullptr, 1, 0, slideLocation(edge));
++        wl_proxy_marshal_flags(it->second.slide, 0, nullptr, 1, 0);
++        it->second.edge = edge;
++        wl_surface_commit(surface);
++      }
++      return;
++    }
++    releaseSlide(it->second.slide);
++    slides.erase(it);
++  } else {
++    QObject::connect(widget, &QObject::destroyed, [widget]() {
++      auto state = slides.find(widget);
++      if (state != slides.end()) {
++        releaseSlide(state->second.slide);
++        slides.erase(state);
++      }
++    });
++  }
++
++  auto* slide = wl_proxy_marshal_flags(
++      slide_manager, 0, &slide_interface, 1, 0, nullptr, surface);
++  if (!slide) {
++    return;
++  }
++  wl_proxy_marshal_flags(slide, 1, nullptr, 1, 0, slideLocation(edge));
++  wl_proxy_marshal_flags(slide, 2, nullptr, 1, 0, int32_t(0));
++  wl_proxy_marshal_flags(slide, 0, nullptr, 1, 0);
++  wl_surface_commit(surface);
++  slides.emplace(widget, SlideState{surface, slide, edge});
++  std::clog << "Registered KWin slide animation for Crystal Dock" << std::endl;
++}
++
+ /* static */ void KdeAutoHideManager::setAutoHide(QWidget* widget, Qt::Edge edge, bool on) {
+   auto* window = WindowSystem::getWindow(widget);
+   if (!window) {
+@@ -58,6 +168,8 @@
+     return;
+   }
+ 
++  registerSlide(widget, edge);
++
+   kde_screen_edge_manager_v1_border border = KDE_SCREEN_EDGE_MANAGER_V1_BORDER_BOTTOM;
+   switch (edge) {
+     case Qt::TopEdge:
+diff -ruN /nix/store/9vn6xkf355xq5rr5j8il3rhnz9cm85zw-source/src/display/kde_auto_hide_manager.h /tmp/cd-patch/src/display/kde_auto_hide_manager.h
+--- a/src/display/kde_auto_hide_manager.h
++++ b/src/display/kde_auto_hide_manager.h
+@@ -37,6 +37,8 @@
+   static void bindAutoHideManagerFunctions(AutoHideManager* autoHideManager);
+ 
+   static void setAutoHide(QWidget* widget, Qt::Edge edge, bool on);
++  static void bindSlideManager(struct wl_registry* registry, uint32_t name);
++  static void registerSlide(QWidget* widget, Qt::Edge edge);
+ 
+  private:
+   static kde_screen_edge_manager_v1* screen_edge_manager_;
+diff -ruN /nix/store/9vn6xkf355xq5rr5j8il3rhnz9cm85zw-source/src/display/window_system.cc /tmp/cd-patch/src/display/window_system.cc
+--- a/src/display/window_system.cc
++++ b/src/display/window_system.cc
+@@ -197,6 +197,8 @@
+       std::cerr << "Failed to bind kde_screen_edge_manager_v1 Wayland interface"
+                 << std::endl;
+     }
++  } else if (std::string(interface) == "org_kde_kwin_slide_manager") {
++    KdeAutoHideManager::bindSlideManager(registry, name);
+   } else if (std::string(interface) == "zwlr_foreign_toplevel_manager_v1") {
+     wlr_window_manager_ =
+         reinterpret_cast<zwlr_foreign_toplevel_manager_v1*>(wl_registry_bind(
+diff -ruN /nix/store/9vn6xkf355xq5rr5j8il3rhnz9cm85zw-source/src/view/dock_panel.cc /tmp/cd-patch/src/view/dock_panel.cc
+--- a/src/view/dock_panel.cc
++++ b/src/view/dock_panel.cc
+@@ -60,6 +60,7 @@
+ #include "volume_control.h"
+ #include "wifi_manager.h"
+ #include <display/window_system.h>
++#include <display/kde_auto_hide_manager.h>
+ #include <utils/draw_utils.h>
+ #include <utils/icon_utils.h>
+ 
+@@ -588,6 +589,13 @@
+ }
+ 
+ void DockPanel::paintEvent(QPaintEvent* e) {
++  if (WindowSystem::hasAutoHideManager()) {
++    Qt::Edge edge = Qt::BottomEdge;
++    if (isTop()) { edge = Qt::TopEdge; }
++    else if (isLeft()) { edge = Qt::LeftEdge; }
++    else if (position_ == PanelPosition::Right) { edge = Qt::RightEdge; }
++    KdeAutoHideManager::registerSlide(this, edge);
++  }
+   if (!WindowSystem::hasAutoHideManager() && isHidden_ && (autoHide() || intellihide())) {
+     return;
+   }
