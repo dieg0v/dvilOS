@@ -34,6 +34,14 @@ let
     python3 ${./files/make-colors.py} ${pkgs.whitesur-kde}/share/color-schemes/WhiteSur.colors $out
   '';
 
+  dvilosPlasmaTheme = pkgs.runCommand "dvilos-plasma-theme" {
+    nativeBuildInputs = [ pkgs.python3 ];
+  } ''
+    cp -rL ${pkgs.whitesur-kde}/share/plasma/desktoptheme/WhiteSur $out
+    chmod -R u+w $out
+    python3 ${./files/make-plasma-theme.py} $out
+  '';
+
   # Solid #45596e replacements for Plasma default wallpaper images (Next & WhiteSur)
   solidWallpapers = pkgs.runCommand "dvilos-solid-wallpapers" {
     nativeBuildInputs = [ pkgs.imagemagick ];
@@ -135,11 +143,17 @@ in
       HiddenFilesShown=true
     '';
     "color-schemes/dvilOSLight.colors".source = dvilosColors;
+    "plasma/desktoptheme/dvilOS".source = dvilosPlasmaTheme;
     "kxmlgui5/dolphin/dolphinui.rc".source = ./files/dolphinui.rc;
   } // hiddenLauncherFiles;
 
   home.activation.applyDvilosColors = lib.hm.dag.entryAfter [ "configure-plasma" "linkGeneration" ] ''
     run ${pkgs.python3}/bin/python3 ${./files/apply-colors.py} ${dvilosColors} "${config.xdg.configHome}/kdeglobals"
+  '';
+
+  home.activation.applyDvilosPlasmaTheme = lib.hm.dag.entryAfter [ "configure-plasma" "linkGeneration" ] ''
+    run ${pkgs.kdePackages.kconfig}/bin/kwriteconfig6 --file "${config.xdg.configHome}/plasmarc" --group Theme --key name dvilOS
+    run ${pkgs.coreutils}/bin/rm -f "${config.xdg.cacheHome}"/plasma_theme_*.kcache
   '';
 
   programs.plasma = {
@@ -152,7 +166,7 @@ in
       iconTheme = "WhiteSur";
       cursor.theme = "WhiteSur-cursors";
       colorScheme = "dvilOSLight";
-      theme = "WhiteSur";
+      theme = "dvilOS";
       windowDecorations = { library = "org.kde.kwin.aurorae"; theme = "__aurorae__svg__WhiteSur"; };    };
 
     fonts = {
