@@ -97,6 +97,19 @@ in
   # Graphics support (software rendering in the VM)
   hardware.graphics.enable = true;
 
+  # macOS-style trackpad defaults for real laptops/Macs
+  services.libinput = {
+    enable = true;
+    touchpad = {
+      tapping = true;
+      naturalScrolling = true;
+      clickMethod = "clickfinger";
+      disableWhileTyping = true;
+      horizontalScrolling = true;
+      scrollMethod = "twofinger";
+    };
+  };
+
   # Login manager (SDDM on Wayland)
   services.displayManager.sddm.enable = true;
   services.displayManager.sddm.wayland.enable = true;

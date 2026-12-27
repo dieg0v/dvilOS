@@ -8,6 +8,31 @@ let
     export PATH="${lib.makeBinPath [ pkgs.openssl pkgs.coreutils ]}:$PATH"
     ${builtins.readFile "${autofirma-nix}/nix/autofirma/create-autofirma-cert"}
   '';
+
+  # Skip Mesa's Virtio-GPU Venus Vulkan ICD (crashes with SIGABRT under QEMU/UTM)
+  # so Zed uses virgl (OpenGL ES) in VMs while keeping native Vulkan on real GPUs.
+  # ZED_ALLOW_EMULATED_GPU=1 permits llvmpipe fallback only when no hardware/virgl GPU exists.
+  zedWrapped = pkgs.symlinkJoin {
+    name = "zed-editor-${pkgs.zed-editor.version}-dvilos";
+    paths = [ pkgs.zed-editor ];
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    postBuild = ''
+      rm $out/bin/zeditor
+      makeWrapper ${pkgs.zed-editor}/bin/zeditor $out/bin/zeditor \
+        --set-default VK_LOADER_DRIVERS_DISABLE "*virtio*" \
+        --set-default ZED_ALLOW_EMULATED_GPU "1"
+
+      for f in $out/share/applications/*.desktop; do
+        [ -e "$f" ] || continue
+        target=$(readlink -f "$f")
+        rm "$f"
+        sed -e "s|^Exec=zeditor|Exec=$out/bin/zeditor|" \
+            -e "s|^TryExec=zeditor|TryExec=$out/bin/zeditor|" \
+            "$target" > "$f"
+      done
+    '';
+    meta = pkgs.zed-editor.meta;
+  };
 in
 {
   # Browsers (Firefox enabled via module so autofirma-nix policies/autoconfig apply)
@@ -43,7 +68,7 @@ in
 
     # Development & systems
     code-cursor
-    zed-editor
+    zedWrapped
     docker-compose
     lazydocker
     gitnuro

@@ -61,6 +61,44 @@ let
       esac
     done
   '';
+
+  # Apply macOS-style touchpad defaults on any real laptop/Mac trackpad detected by KWin Wayland
+  applyTouchpadDefaults = pkgs.writeShellScript "dvilos-touchpad-defaults" ''
+    QDBUS="${pkgs.kdePackages.qttools}/bin/qdbus"
+    for _ in 1 2 3 4 5; do
+      devices=$($QDBUS org.kde.KWin /org/kde/KWin/InputDevice org.kde.KWin.InputDeviceManager.devicesSysNames 2>/dev/null) && break
+      sleep 1
+    done
+    [ -n "$devices" ] || exit 0
+
+    for dev in $devices; do
+      path="/org/kde/KWin/InputDevice/$dev"
+      is_tp=$($QDBUS org.kde.KWin "$path" org.kde.KWin.InputDevice.touchpad 2>/dev/null || echo false)
+      [ "$is_tp" = "true" ] || continue
+
+      $QDBUS org.kde.KWin "$path" org.freedesktop.DBus.Properties.Set \
+        org.kde.KWin.InputDevice tapToClick true >/dev/null 2>&1 || true
+      $QDBUS org.kde.KWin "$path" org.freedesktop.DBus.Properties.Set \
+        org.kde.KWin.InputDevice tapAndDrag true >/dev/null 2>&1 || true
+
+      if [ "$($QDBUS org.kde.KWin "$path" org.kde.KWin.InputDevice.supportsNaturalScroll 2>/dev/null)" = "true" ]; then
+        $QDBUS org.kde.KWin "$path" org.freedesktop.DBus.Properties.Set \
+          org.kde.KWin.InputDevice naturalScroll true >/dev/null 2>&1 || true
+      fi
+      if [ "$($QDBUS org.kde.KWin "$path" org.kde.KWin.InputDevice.supportsClickMethodClickfinger 2>/dev/null)" = "true" ]; then
+        $QDBUS org.kde.KWin "$path" org.freedesktop.DBus.Properties.Set \
+          org.kde.KWin.InputDevice clickMethodClickfinger true >/dev/null 2>&1 || true
+      fi
+      if [ "$($QDBUS org.kde.KWin "$path" org.kde.KWin.InputDevice.supportsDisableWhileTyping 2>/dev/null)" = "true" ]; then
+        $QDBUS org.kde.KWin "$path" org.freedesktop.DBus.Properties.Set \
+          org.kde.KWin.InputDevice disableWhileTyping true >/dev/null 2>&1 || true
+      fi
+      if [ "$($QDBUS org.kde.KWin "$path" org.kde.KWin.InputDevice.supportsScrollTwoFinger 2>/dev/null)" = "true" ]; then
+        $QDBUS org.kde.KWin "$path" org.freedesktop.DBus.Properties.Set \
+          org.kde.KWin.InputDevice scrollTwoFinger true >/dev/null 2>&1 || true
+      fi
+    done
+  '';
 in
 
 {
@@ -167,6 +205,22 @@ in
     run ${pkgs.coreutils}/bin/rm -f "${config.xdg.cacheHome}"/plasma_theme_*.kcache
   '';
 
+  # Apply macOS-style touchpad defaults on login for any real laptop/Mac trackpad
+  systemd.user.services.dvilos-touchpad-defaults = {
+    Unit = {
+      Description = "Apply dvilOS macOS-style touchpad defaults via KWin D-Bus";
+      PartOf = [ "plasma-workspace.target" ];
+      After = [ "plasma-kwin_wayland.service" ];
+    };
+    Service = {
+      Type = "oneshot";
+      ExecStart = "${applyTouchpadDefaults}";
+    };
+    Install = {
+      WantedBy = [ "plasma-workspace.target" ];
+    };
+  };
+
   programs.plasma = {
     enable = true;
     overrideConfig = false;
@@ -193,6 +247,11 @@ in
       titlebarButtons = {
         left = [ "close" "minimize" "maximize" ];
         right = [ ];
+      };
+      # 2 horizontal virtual desktops for trackpad swipes (real hardware) and Ctrl+Left/Right (UTM)
+      virtualDesktops = {
+        number = 2;
+        rows = 1;
       };
     };
 
@@ -246,6 +305,12 @@ in
       };
       # Tapping Meta alone must not open the application launcher; keep Alt+F1
       plasmashell."activate application launcher" = "Alt+F1";
+      # macOS Mission Control and virtual desktop switching (works in UTM too)
+      kwin = {
+        "Overview" = [ "Ctrl+Up" "Meta+W" ];
+        "Switch One Desktop to the Left" = [ "Ctrl+Left" "Meta+Ctrl+Left" ];
+        "Switch One Desktop to the Right" = [ "Ctrl+Right" "Meta+Ctrl+Right" ];
+      };
     };
 
     configFile = {
@@ -299,7 +364,10 @@ in
       kwinrc.ModifierOnlyShortcuts.Meta = "";
       # Snappier VM performance
       kdeglobals.KDE.AnimationDurationFactor = 0.25;
-      kwinrc.Plugins.blurEnabled = false;
+      kwinrc.Plugins = {
+        blurEnabled = false;
+        overviewEnabled = true;
+      };
       kcminputrc.Mouse = { NaturalScroll = true; cursorTheme = "dvilOS-cursors"; cursorSize = 24; };
     };
   };
