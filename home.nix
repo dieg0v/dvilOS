@@ -99,6 +99,22 @@ let
       fi
     done
   '';
+  # Crystal Dock rewrites its own settings, so install writable copies.
+  # Reapply declarative defaults only when those defaults change.
+  crystalDockDefaults = ./files/crystal-dock;
+
+  seedCrystalDock = pkgs.writeShellScript "dvilos-seed-crystal-dock" ''
+    set -eu
+    dir="${config.xdg.configHome}/crystal-dock/KDE"
+    defaults=${crystalDockDefaults}
+    ${pkgs.coreutils}/bin/mkdir -p "$dir"
+    if [ "$(${pkgs.coreutils}/bin/readlink "$dir/.dvilos-defaults" || true)" != "$defaults" ]; then
+      for name in appearance.conf panel_1.conf; do
+        ${pkgs.coreutils}/bin/install -m 0644 "$defaults/$name" "$dir/$name"
+      done
+      ${pkgs.coreutils}/bin/ln -sfn "$defaults" "$dir/.dvilos-defaults"
+    fi
+  '';
 in
 
 {
@@ -204,6 +220,33 @@ in
     run ${pkgs.kdePackages.kconfig}/bin/kwriteconfig6 --file "${config.xdg.configHome}/plasmarc" --group Theme --key name dvilOS
     run ${pkgs.coreutils}/bin/rm -f "${config.xdg.cacheHome}"/plasma_theme_*.kcache
   '';
+
+  # macOS-style dock: bottom-center, translucent, zooming icons, intelligent auto-hide
+  home.activation.seedCrystalDockConfig = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    run ${seedCrystalDock}
+  '';
+
+  systemd.user.services.crystal-dock = {
+    Unit = {
+      Description = "Crystal Dock";
+      PartOf = [ "plasma-workspace.target" ];
+      After = [ "plasma-workspace.target" "plasma-plasmashell.service" ];
+      X-Restart-Triggers = [ "${crystalDockDefaults}" ];
+    };
+    Service = {
+      Type = "simple";
+      Environment = [ "XDG_CURRENT_DESKTOP=KDE" ];
+      ExecStartPre = "${seedCrystalDock}";
+      ExecStart = "${pkgs.crystal-dock}/bin/crystal-dock";
+      Restart = "on-failure";
+      RestartSec = 2;
+      # Keep applications launched from the dock running if the dock restarts.
+      KillMode = "process";
+    };
+    Install = {
+      WantedBy = [ "plasma-workspace.target" ];
+    };
+  };
 
   # Apply macOS-style touchpad defaults on login for any real laptop/Mac trackpad
   systemd.user.services.dvilos-touchpad-defaults = {

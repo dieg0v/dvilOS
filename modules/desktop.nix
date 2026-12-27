@@ -188,6 +188,7 @@ in
     whitesur-icon-theme
     whitesur-cursors
     dvilosCursors
+    crystal-dock
     sddmTheme
   ];
 }
