@@ -31,6 +31,7 @@ A minimal, macOS-inspired NixOS desktop flake built on KDE Plasma 6, developed i
 ├── modules/
 │   ├── desktop.nix            # Plasma 6, SDDM theme, PipeWire, fonts, Ghostty software-GL wrapper
 │   ├── keyboard.nix           # macOS-style xremap keybindings
+│   ├── hardware-mac.nix       # Broadcom Wi-Fi drivers and redistributable firmware
 │   └── apps.nix               # Desktop, dev, office, Docker, and Spanish e-signature tools
 ├── pkgs/
 │   ├── dvilos-cursors.nix     # Custom cursor theme with retro rotating hourglass busy cursor

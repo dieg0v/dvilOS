@@ -6,6 +6,7 @@
     ./modules/desktop.nix
     ./modules/keyboard.nix
     ./modules/apps.nix
+    ./modules/hardware-mac.nix
   ];
 
   # Bootloader (UEFI)
