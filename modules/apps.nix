@@ -86,7 +86,19 @@ in
 
   # Docker daemon + user group access
   virtualisation.docker.enable = true;
-  users.users.diego.extraGroups = [ "docker" ];
+  users.users.diego.extraGroups = [ "docker" "libvirtd" ];
+
+  # Virtual machines with Virt-Manager (QEMU/KVM, emulated TPM, USB redirection).
+  # OVMF firmware is available by default in recent libvirtd.
+  programs.virt-manager.enable = true;
+  virtualisation.libvirtd = {
+    enable = true;
+    qemu = {
+      package = pkgs.qemu_kvm;
+      swtpm.enable = true;
+    };
+  };
+  virtualisation.spiceUSBRedirection.enable = true;
 
   environment.systemPackages = with pkgs; [
     # Browsers
@@ -118,5 +130,15 @@ in
 
     # Downloads
     motrix
+
+    # Backups (Time Machine-like)
+    vorta
+    borgbackup
+
+    # API clients
+    postman
+
+    # Media
+    spotify
   ];
 }

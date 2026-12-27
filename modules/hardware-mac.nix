@@ -13,4 +13,8 @@
 
   # Keep brcmfmac available for newer Broadcom cards.
   boot.blacklistedKernelModules = [ "b43" "bcma" "ssb" "brcmsmac" ];
+
+  # Bluetooth enabled by default; Plasma 6 adds BlueDevil automatically.
+  hardware.bluetooth.enable = true;
+  hardware.bluetooth.powerOnBoot = true;
 }

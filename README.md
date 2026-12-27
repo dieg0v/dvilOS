@@ -15,10 +15,18 @@ A minimal, macOS-inspired NixOS desktop flake built on KDE Plasma 6, developed i
 ## Installed Applications
 
 - **Browsers**: Firefox (with AutoFirma & FNMT policies), Google Chrome
-- **Development**: Cursor, Zed, Ghostty, Docker + Docker Compose, lazydocker, Gitnuro, FileZilla, Beekeeper Studio, Grok Bot (`pkgs/grok-bot.nix`)
+- **Development**: Cursor, Zed, Ghostty, Docker + Docker Compose, lazydocker, Gitnuro, FileZilla, Beekeeper Studio, Postman, Grok Bot (`pkgs/grok-bot.nix`)
 - **Communication & Calendar**: Thunderbird, Telegram
 - **Office & Utilities**: LibreOffice (Qt6 + `es_ES` dictionary), Okular, Gwenview, Kate, KCalc, Ark, AutoFirma, Configurador FNMT
 - **Downloads**: Motrix
+- **Backups**: Vorta (BorgBackup), for Time Machine-style incremental backups
+- **Media**: Spotify
+- **Virtualization**: Virt-Manager with libvirt, QEMU/KVM, swtpm, and SPICE USB redirection
+
+## Hardware
+
+- **Broadcom Wi-Fi**: redistributable firmware for `brcmfmac` (e.g. MacBook Pro 2017 A1708) and the `broadcom-sta` (`wl`) driver for BCM4360 Macs (e.g. MacBook Air 2015).
+- **Bluetooth**: enabled by default and powered on at boot; Plasma 6 includes BlueDevil for the tray applet and device management.
 
 ## Repository Layout
 
@@ -31,7 +39,7 @@ A minimal, macOS-inspired NixOS desktop flake built on KDE Plasma 6, developed i
 ├── modules/
 │   ├── desktop.nix            # Plasma 6, SDDM theme, PipeWire, fonts, Ghostty software-GL wrapper
 │   ├── keyboard.nix           # macOS-style xremap keybindings
-│   ├── hardware-mac.nix       # Broadcom Wi-Fi drivers and redistributable firmware
+│   ├── hardware-mac.nix       # Broadcom Wi-Fi drivers, redistributable firmware, and Bluetooth
 │   └── apps.nix               # Desktop, dev, office, Docker, and Spanish e-signature tools
 ├── pkgs/
 │   ├── dvilos-cursors.nix     # Custom cursor theme with retro rotating hourglass busy cursor
