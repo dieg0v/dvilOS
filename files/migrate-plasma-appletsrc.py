@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-"""Non-destructive, idempotent repair & one-time migration for Plasma appletsrc.
+"""Non-destructive, idempotent repair and one-time migrations for Plasma.
 
-Never deletes plasma-org.kde.plasma.desktop-appletsrc and never overwrites
-user customizations (clock format, desktop icon positions, custom wallpaper).
+Running Plasma sessions are changed through D-Bus so plasmashell cannot
+overwrite the migration with its in-memory configuration when it exits.
 """
 
+import json
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
+
+OLD_ICONS = ("", "view-grid-symbolic", "start-here-kde")
 
 
 def parse_ini_sections(text: str):
-    """Parse INI file preserving order, comments, and exact formatting."""
     sections = []
     current_header = None
     current_lines = []
@@ -54,6 +59,8 @@ def set_kv(lines, key: str, value: str):
         if line.startswith(prefix):
             lines[i] = f"{key}={value}\n"
             return
+    if lines and not lines[-1].endswith("\n"):
+        lines[-1] += "\n"
     insert_at = len(lines)
     while insert_at > 0 and lines[insert_at - 1].strip() == "":
         insert_at -= 1
@@ -67,16 +74,102 @@ def find_activity_id(config_dir: Path, appletsrc_text: str) -> str:
         for line in kact.read_text(encoding="utf-8", errors="replace").splitlines():
             s = line.strip()
             if s.startswith("[") and s.endswith("]"):
-                in_activities = (s == "[activities]")
+                in_activities = s == "[activities]"
                 continue
             if in_activities and "=" in s:
                 aid = s.split("=", 1)[0].strip()
                 if re.fullmatch(r"[0-9a-fA-F-]{36}", aid):
                     return aid
-    m = re.search(r"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})", appletsrc_text)
-    if m:
-        return m.group(1)
-    return ""
+    m = re.search(
+        r"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})",
+        appletsrc_text,
+    )
+    return m.group(1) if m else ""
+
+
+def plasma_running() -> bool:
+    uid = os.getuid()
+    for proc in Path("/proc").iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            if proc.stat().st_uid == uid and (proc / "comm").read_text().strip() in (
+                "plasmashell",
+                ".plasmashell-wr",
+            ):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def migrate_live(kickoff: bool, desktop: bool) -> bool:
+    script = """
+var migrateKickoff = %s;
+var migrateDesktop = %s;
+var oldIcons = %s;
+var ok = true;
+if (migrateKickoff) {
+  panels().concat(desktops()).forEach(function(c) {
+    c.widgets("org.kde.plasma.kickoff").forEach(function(w) {
+      w.currentConfigGroup = ["General"];
+      var icon = String(w.readConfig("icon", ""));
+      if (oldIcons.indexOf(icon) !== -1) {
+        w.writeConfig("icon", "dvilos");
+        if (String(w.readConfig("icon", "")) !== "dvilos") ok = false;
+      }
+    });
+  });
+}
+if (migrateDesktop) {
+  desktops().forEach(function(d) {
+    if (d.type !== "org.kde.plasma.folder") return;
+    d.currentConfigGroup = ["General"];
+    var mode = String(d.readConfig("sortMode", ""));
+    if (mode === "" || mode === "0") {
+      d.writeConfig("sortMode", -1);
+      if (String(d.readConfig("sortMode", "")) !== "-1") ok = false;
+    }
+  });
+}
+print(ok ? "dvilos-migration-ok" : "dvilos-migration-failed");
+""" % (
+        json.dumps(kickoff),
+        json.dumps(desktop),
+        json.dumps(list(OLD_ICONS)),
+    )
+
+    env = os.environ.copy()
+    runtime = env.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    env["XDG_RUNTIME_DIR"] = runtime
+    if not env.get("DBUS_SESSION_BUS_ADDRESS"):
+        env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={runtime}/bus"
+    qdbus = os.environ.get("DVILOS_QDBUS") or shutil.which("qdbus") or "qdbus"
+    try:
+        result = subprocess.run(
+            [
+                qdbus,
+                "org.kde.plasmashell",
+                "/PlasmaShell",
+                "org.kde.PlasmaShell.evaluateScript",
+                script,
+            ],
+            env=env,
+            text=True,
+            capture_output=True,
+            timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"dvilOS: Plasma migration deferred: {exc}", file=sys.stderr)
+        return False
+    if result.returncode == 0 and "dvilos-migration-ok" in result.stdout:
+        return True
+    print(
+        "dvilOS: Plasma migration deferred: "
+        + (result.stderr.strip() or result.stdout.strip() or "no response"),
+        file=sys.stderr,
+    )
+    return False
 
 
 def main() -> int:
@@ -87,30 +180,56 @@ def main() -> int:
     if not appletsrc.is_file():
         return 0
 
+    state_dir.mkdir(parents=True, exist_ok=True)
+    # v1 could mark the icon migration complete before plasmashell overwrote it.
+    kickoff_marker = state_dir / "migrated-kickoff-dvilos-v2"
+    desktop_marker = state_dir / "migrated-desktop-manual-v1"
+    kickoff = not kickoff_marker.exists()
+    desktop = not desktop_marker.exists()
+
+    def finish():
+        if kickoff:
+            kickoff_marker.write_text("migrated\n", encoding="utf-8")
+        if desktop:
+            desktop_marker.write_text("migrated\n", encoding="utf-8")
+
+    if plasma_running():
+        if not kickoff and not desktop:
+            return 0
+        if migrate_live(kickoff, desktop):
+            finish()
+        return 0
+
     text = appletsrc.read_text(encoding="utf-8", errors="replace")
     sections = parse_ini_sections(text)
     changed = False
 
-    header_idx = {h: i for i, (h, _) in enumerate(sections) if h is not None}
+    def index():
+        return {h: i for i, (h, _) in enumerate(sections) if h is not None}
 
-    # 1. Repair broken [Containments][1] caused by old plasma-manager rm bug:
-    # Only runs if [Containments][1] exists (or its wallpaper section exists)
-    # AND lacks plugin= or wallpaperplugin=. Never overrides a valid wallpaper.
-    c1_header = "[Containments][1]"
-    c1_wp_header = "[Containments][1][Wallpaper][org.kde.color][General]"
-    has_c1 = c1_header in header_idx
-    has_c1_wp = c1_wp_header in header_idx
+    def section(header):
+        nonlocal changed
+        idx = index()
+        if header not in idx:
+            sections.append((header, ["\n"]))
+            changed = True
+            idx = index()
+        return sections[idx[header]][1]
 
-    if has_c1 or has_c1_wp:
-        if not has_c1:
-            sections.insert(1, (c1_header, ["\n"]))
-            header_idx = {h: i for i, (h, _) in enumerate(sections) if h is not None}
-        _, c1_lines = sections[header_idx[c1_header]]
-        c1_kv = get_kv(c1_lines)
+    def update(header, key, value):
+        nonlocal changed
+        set_kv(section(header), key, value)
+        changed = True
+
+    # Repair a desktop containment damaged by the old plasma-manager reset.
+    headers = index()
+    c1 = "[Containments][1]"
+    c1_wp = "[Containments][1][Wallpaper][org.kde.color][General]"
+    if c1 in headers or c1_wp in headers:
+        c1_kv = get_kv(sections[headers[c1]][1]) if c1 in headers else {}
         if "plugin" not in c1_kv or "wallpaperplugin" not in c1_kv:
-            activity_id = find_activity_id(config_dir, text)
             defaults = [
-                ("activityId", activity_id),
+                ("activityId", find_activity_id(config_dir, text)),
                 ("formfactor", "0"),
                 ("immutability", "1"),
                 ("lastScreen", "0"),
@@ -118,56 +237,48 @@ def main() -> int:
                 ("plugin", "org.kde.plasma.folder"),
                 ("wallpaperplugin", "org.kde.color"),
             ]
-            for k, v in defaults:
+            for k, value in defaults:
                 if k not in c1_kv:
-                    set_kv(c1_lines, k, v)
-                    changed = True
-            if not has_c1_wp:
-                sections.insert(
-                    header_idx[c1_header] + 1,
-                    (c1_wp_header, ["Color=69,89,110\n", "\n"]),
-                )
-                header_idx = {h: i for i, (h, _) in enumerate(sections) if h is not None}
-                changed = True
-            else:
-                _, wp_lines = sections[header_idx[c1_wp_header]]
-                if "Color" not in get_kv(wp_lines):
-                    set_kv(wp_lines, "Color", "69,89,110")
-                    changed = True
+                    update(c1, k, value)
+            if "Color" not in get_kv(section(c1_wp)):
+                update(c1_wp, "Color", "69,89,110")
 
-    # 2. One-time migration of Kickoff icon from old 0.1.0 default to dvilos
-    state_dir.mkdir(parents=True, exist_ok=True)
-    kickoff_marker = state_dir / "migrated-kickoff-dvilos-v1"
-    if not kickoff_marker.exists():
-        kickoff_prefixes = []
-        for h, lines in sections:
-            if h and re.fullmatch(r"\[Containments\]\[\d+\]\[Applets\]\[\d+\]", h):
-                kv = get_kv(lines)
-                if kv.get("plugin") == "org.kde.plasma.kickoff":
-                    kickoff_prefixes.append(h)
-
-        for prefix in kickoff_prefixes:
-            gen_header = f"{prefix}[Configuration][General]"
-            if gen_header in header_idx:
-                _, gen_lines = sections[header_idx[gen_header]]
-                kv = get_kv(gen_lines)
-                cur_icon = kv.get("icon", "")
-                if cur_icon in ("", "view-grid-symbolic", "start-here-kde"):
-                    set_kv(gen_lines, "icon", "dvilos")
-                    changed = True
-            else:
-                idx = header_idx[prefix]
-                sections.insert(idx + 1, (gen_header, ["icon=dvilos\n", "\n"]))
-                header_idx = {h: i for i, (h, _) in enumerate(sections) if h is not None}
-                changed = True
-
-        kickoff_marker.write_text("migrated\n", encoding="utf-8")
+    for header, lines in list(sections):
+        if not header:
+            continue
+        kv = get_kv(lines)
+        if kickoff and re.fullmatch(r"\[Containments\]\[\d+\]\[Applets\]\[\d+\]", header):
+            if kv.get("plugin") == "org.kde.plasma.kickoff":
+                gen = header + "[Configuration][General]"
+                idx = index()
+                current = get_kv(sections[idx[gen]][1]).get("icon", "") if gen in idx else ""
+                if current in OLD_ICONS:
+                    update(gen, "icon", "dvilos")
+        elif desktop and re.fullmatch(r"\[Containments\]\[\d+\]", header):
+            if kv.get("plugin") == "org.kde.plasma.folder":
+                gen = header + "[General]"
+                idx = index()
+                mode = get_kv(sections[idx[gen]][1]).get("sortMode", "") if gen in idx else ""
+                # Plasma's Folder View enables manual positioning only for -1.
+                # The desktop containment's default of 0 sorts icons by name.
+                if mode in ("", "0"):
+                    update(gen, "sortMode", "-1")
 
     if changed:
-        tmp = appletsrc.with_suffix(".tmp")
-        tmp.write_text(serialize_ini_sections(sections), encoding="utf-8")
-        os.replace(tmp, appletsrc)
+        # If Plasma started in the meantime, leave the migration for the live service.
+        if plasma_running():
+            return 0
+        fd, tmp = tempfile.mkstemp(prefix=".dvilos-appletsrc-", dir=str(appletsrc.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(serialize_ini_sections(sections))
+            os.chmod(tmp, appletsrc.stat().st_mode & 0o777)
+            os.replace(tmp, appletsrc)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
 
+    finish()
     return 0
 
 

@@ -1,0 +1,9 @@
+{
+  "KPlugin": {
+    "Category": "Appearance",
+    "Description": "Show the animated dvilOS hourglass while applications start",
+    "EnabledByDefault": true,
+    "License": "GPL",
+    "Name": "dvilOS Launch Hourglass"
+  }
+}

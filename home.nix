@@ -116,6 +116,32 @@ let
     fi
   '';
 
+  fuzzelLaunch = pkgs.writeShellScript "dvilos-fuzzel-launch" ''
+    ${pkgs.dbus}/bin/dbus-send --session --type=method_call --dest=org.kde.KWin \
+      /DvilosLaunchFeedback org.dvilos.LaunchFeedback.start >/dev/null 2>&1 || true
+    exec "$@"
+  '';
+
+  loadHourglass = pkgs.writeShellScript "dvilos-load-hourglass" ''
+    QDBUS=${pkgs.kdePackages.qttools}/bin/qdbus
+    for _ in $(seq 1 20); do
+      if [ "$($QDBUS org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded dviloshourglass 2>/dev/null)" = true ]; then
+        exit 0
+      fi
+      if [ "$($QDBUS org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect dviloshourglass 2>/dev/null)" = true ]; then
+        exit 0
+      fi
+      sleep 0.5
+    done
+    echo "dvilOS: could not load the launch hourglass effect" >&2
+    exit 1
+  '';
+
+  migratePlasmaDesktop = pkgs.writeShellScript "dvilos-migrate-plasma-desktop" ''
+    export DVILOS_QDBUS="${pkgs.kdePackages.qttools}/bin/qdbus"
+    exec ${pkgs.python3}/bin/python3 ${./files/migrate-plasma-appletsrc.py}
+  '';
+
   seedPlasmaDesktop = pkgs.writeShellScript "dvilos-seed-plasma-desktop" ''
     set -eu
     state_dir="''${XDG_STATE_HOME:-$HOME/.local/state}/dvilos"
@@ -142,6 +168,8 @@ let
 
     $QDBUS org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
       desktops().forEach((d) => {
+        d.currentConfigGroup = ["General"];
+        d.writeConfig("sortMode", -1);
         d.wallpaperPlugin = "org.kde.color";
         d.currentConfigGroup = ["Wallpaper", "org.kde.color", "General"];
         d.writeConfig("Color", "69,89,110");
@@ -227,6 +255,7 @@ in
     line-height=26
     layer=overlay
     exit-on-keyboard-focus-loss=yes
+    launch-prefix=${fuzzelLaunch}
 
     [colors]
     background=f5f5f7ee
@@ -290,10 +319,49 @@ in
   # Non-destructive Plasma repair & one-time migrations (never deletes appletsrc
   # or overwrites user clock, wallpaper, or desktop icon positions)
   home.activation.migrateDvilosPlasmaConfig = lib.hm.dag.entryAfter [ "configure-plasma" "linkGeneration" ] ''
-    run ${pkgs.python3}/bin/python3 ${./files/migrate-plasma-appletsrc.py}
+    run ${migratePlasmaDesktop}
   '';
 
-  # macOS-style dock: bottom-center, translucent, zooming icons, intelligent auto-hide
+  # Migrate before Plasma reads its configuration.
+  xdg.configFile."systemd/user/plasma-plasmashell.service.d/dvilos-migrate.conf".text = ''
+    [Service]
+    ExecStartPre=-${migratePlasmaDesktop}
+  '';
+
+  systemd.user.services.dvilos-plasma-migrate = {
+    Unit = {
+      Description = "Migrate dvilOS Plasma desktop settings";
+      PartOf = [ "plasma-workspace.target" ];
+      After = [ "plasma-plasmashell.service" "dvilos-plasma-seed.service" ];
+      X-Restart-Triggers = [ "${migratePlasmaDesktop}" ];
+    };
+    Service = {
+      Type = "oneshot";
+      ExecStart = "${migratePlasmaDesktop}";
+    };
+    Install = {
+      WantedBy = [ "plasma-workspace.target" ];
+    };
+  };
+
+  # Load the launch feedback effect in the running compositor after an update.
+  systemd.user.services.dvilos-hourglass = {
+    Unit = {
+      Description = "Load dvilOS launch hourglass effect";
+      PartOf = [ "plasma-workspace.target" ];
+      After = [ "plasma-core.target" "plasma-kwin_wayland.service" ];
+      X-Restart-Triggers = [ "${pkgs.callPackage ./pkgs/dvilos-hourglass.nix { }}" ];
+    };
+    Service = {
+      Type = "oneshot";
+      ExecStart = "${loadHourglass}";
+    };
+    Install = {
+      WantedBy = [ "plasma-workspace.target" ];
+    };
+  };
+
+  # macOS-style dock: bottom-center, translucent, zooming icons, always auto-hide
   home.activation.seedCrystalDockConfig = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     run ${seedCrystalDock}
   '';
@@ -447,7 +515,7 @@ in
         NoPlugin = false;
       };
 
-      # Disable bouncing app icon beside cursor on launch; use dvilOS retro hourglass for busy cursors
+      # Disable the bouncing app icon; the dvilOS KWin effect shows the animated hourglass.
       klaunchrc = {
         BusyCursorSettings = {
           Bouncing = false;
@@ -480,6 +548,8 @@ in
       kdeglobals.KDE.AnimationDurationFactor = 0.85;
       kwinrc.Plugins = {
         blurEnabled = false;
+        dviloshourglassEnabled = true;
+        startupfeedbackEnabled = false;
         slidingpopupsEnabled = true;
         overviewEnabled = true;
       };

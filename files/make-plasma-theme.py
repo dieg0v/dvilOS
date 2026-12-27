@@ -99,7 +99,7 @@ menubar = menubar.replace('style="opacity:0.15"', 'style="opacity:0.22"')
 menubar = menubar.replace('style="opacity:0.25"', 'style="opacity:0.35"')
 write("widgets/menubaritem.svgz", menubar)
 
-# Pure white Plasma menu/popup colors while preserving dark text and subtle input surfaces.
+# White Plasma menus and popups; light complementary colors only on dark system screens.
 colors = Path(sys.argv[2]).read_text(encoding="utf-8")
 out = []
 group = ""
@@ -113,14 +113,18 @@ for line in colors.splitlines():
         elif group in ("[Colors:Header]", "[Colors:Header][Inactive]") and key == "BackgroundNormal":
             line = key + "=255,255,255"
         elif group == "[Colors:Complementary]":
-            if key == "BackgroundNormal":
-                line = key + "=255,255,255"
-            elif key == "BackgroundAlternate":
-                line = key + "=245,245,247"
-            elif key == "ForegroundNormal":
-                line = key + "=29,29,31"
-            elif key == "ForegroundInactive":
-                line = key + "=120,120,120"
+            # Logout, restart and lock screens use a dark background.
+            complementary = {
+                "BackgroundNormal": "32,32,36",
+                "BackgroundAlternate": "44,44,48",
+                "ForegroundNormal": "255,255,255",
+                "ForegroundActive": "255,255,255",
+                "ForegroundInactive": "210,210,215",
+                "ForegroundLink": "140,195,255",
+                "ForegroundVisited": "210,210,215",
+            }
+            if key in complementary:
+                line = key + "=" + complementary[key]
     out.append(line)
 
 for path in ["colors", "solid/colors"]:

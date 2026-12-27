@@ -1,0 +1,17 @@
+--- a/src/view/dock_panel.cc
++++ b/src/view/dock_panel.cc
+@@ -137,6 +137,14 @@
+   connect(model_, SIGNAL(appearanceChanged()), this, SLOT(reload()));
+   connect(model_, SIGNAL(dockLaunchersChanged(int)),
+           this, SLOT(onDockLaunchersChanged(int)));
++
++  // Auto-hide must also apply when the dock first appears, before the pointer
++  // has entered and left it.
++  QTimer::singleShot(500, this, [this] {
++    if (autoHide() && !isShowingPopup_ && isMinimized_) {
++      setAutoHide();
++    }
++  });
+ }
+ 
+ void DockPanel::reload() {

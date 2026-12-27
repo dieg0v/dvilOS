@@ -309,6 +309,7 @@ PlasmoidItem {
                     spacing: 8
 
                     PlasmaComponents3.Button {
+                        id: checkButton
                         text: root.checking ? "Comprobando..." : "Comprobar"
                         icon.name: "view-refresh"
                         enabled: !root.checking
@@ -318,6 +319,15 @@ PlasmoidItem {
 
                     PlasmaComponents3.Button {
                         id: updateBtn
+                        implicitHeight: checkButton.implicitHeight
+                        Layout.minimumHeight: checkButton.implicitHeight
+                        Layout.preferredHeight: checkButton.implicitHeight
+                        Layout.maximumHeight: checkButton.implicitHeight
+                        Layout.alignment: Qt.AlignVCenter
+                        leftPadding: 12
+                        rightPadding: 12
+                        topPadding: 6
+                        bottomPadding: 6
                         text: "Actualizar"
                         enabled: !root.checking
                         Layout.fillWidth: true
@@ -408,6 +418,15 @@ PlasmoidItem {
 
                     PlasmaComponents3.Button {
                         id: confirmBtn
+                        implicitHeight: checkButton.implicitHeight
+                        Layout.minimumHeight: checkButton.implicitHeight
+                        Layout.preferredHeight: checkButton.implicitHeight
+                        Layout.maximumHeight: checkButton.implicitHeight
+                        Layout.alignment: Qt.AlignVCenter
+                        leftPadding: 12
+                        rightPadding: 12
+                        topPadding: 6
+                        bottomPadding: 6
                         text: "Sí, actualizar"
                         Layout.fillWidth: true
                         onClicked: {

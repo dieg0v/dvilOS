@@ -1,0 +1,24 @@
+--- a/src/view/program.cc
++++ b/src/view/program.cc
+@@ -21,6 +21,8 @@
+ #include <iostream>
+ 
+ #include <QDir>
++#include <QDBusConnection>
++#include <QDBusMessage>
+ #include <QGuiApplication>
+ #include <QMessageBox>
+ #include <QProcess>
+@@ -345,7 +347,12 @@
+   env.insert("QT_WAYLAND_SHELL_INTEGRATION", "");
+   process.setProcessEnvironment(env);
+   process.setWorkingDirectory(QDir::homePath());
++  // Crystal Dock launches processes directly, without KDE startup notifications.
++  QDBusConnection::sessionBus().send(QDBusMessage::createMethodCall(
++      "org.kde.KWin", "/DvilosLaunchFeedback", "org.dvilos.LaunchFeedback", "start"));
+   if (!process.startDetached()) {
++    QDBusConnection::sessionBus().send(QDBusMessage::createMethodCall(
++        "org.kde.KWin", "/DvilosLaunchFeedback", "org.dvilos.LaunchFeedback", "stop"));
+     QMessageBox warning(QMessageBox::Warning, "Error",
+                         QString("Could not run command: ") + command,
+                         QMessageBox::Ok, nullptr, Qt::Tool);

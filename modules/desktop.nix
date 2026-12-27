@@ -1,6 +1,7 @@
 { lib, pkgs, ... }:
 
 let
+  dvilosHourglass = pkgs.callPackage ../pkgs/dvilos-hourglass.nix { };
   dvilosCursors = pkgs.callPackage ../pkgs/dvilos-cursors.nix { };
   dvilosIcons = pkgs.callPackage ../pkgs/dvilos-icons.nix { };
 
@@ -112,6 +113,8 @@ in
         patches = (old.patches or [ ]) ++ [
           ../files/crystal-dock-kwin-slide.patch
           ../files/crystal-dock-launch-cursor.patch
+          ../files/crystal-dock-initial-autohide.patch
+          ../files/crystal-dock-launch-feedback.patch
         ];
       });
     })
@@ -217,6 +220,7 @@ in
     whitesur-icon-theme
     whitesur-cursors
     dvilosCursors
+    dvilosHourglass
     dvilosIcons
     crystal-dock
     sddmTheme
