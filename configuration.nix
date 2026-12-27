@@ -5,6 +5,7 @@
     ./hardware-configuration.nix
     ./modules/desktop.nix
     ./modules/keyboard.nix
+    ./modules/apps.nix
   ];
 
   # Bootloader (UEFI)

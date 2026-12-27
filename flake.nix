@@ -19,14 +19,18 @@
       url = "github:xremap/nix-flake";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    autofirma-nix.url = "github:nix-community/autofirma-nix";
   };
 
-  outputs = { self, nixpkgs, home-manager, plasma-manager, xremap-flake, ... }: {
+  outputs = { self, nixpkgs, home-manager, plasma-manager, xremap-flake, autofirma-nix, ... }: {
     nixosConfigurations.dvilOS = nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
+      specialArgs = { inherit autofirma-nix; };
       modules = [
         ./configuration.nix
         xremap-flake.nixosModules.default
+        autofirma-nix.nixosModules.default
         home-manager.nixosModules.home-manager
         {
           home-manager.useGlobalPkgs = true;
