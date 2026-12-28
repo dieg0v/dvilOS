@@ -3,12 +3,17 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -39,6 +44,16 @@ CACHE_FILE = CACHE_DIR / "catalog.json"
 LOCAL_NIX = Path("/etc/dvilos/local.nix")
 CATALOG_NIX = Path("/etc/nixos/modules/apps-catalog.nix")
 LIVE_MARKER = Path("/etc/dvilos-live")
+NIXOS_SEARCH_SITE = "https://search.nixos.org"
+# Public read-only search configuration published by the official search.nixos.org frontend.
+NIXOS_SEARCH_CONFIG = {
+    "version": "53",
+    "username": "aWVSALXpZv",
+    "password": "X8gPHnzL52wFEekuxsfQ9cSh",
+}
+NIXOS_SEARCH_TIMEOUT = 10
+LOCAL_SEARCH_TIMEOUT = 180
+
 ATTR_RE = re.compile(r"^[A-Za-z0-9_+'-]+(\.[A-Za-z0-9_+'-]+)*$")
 
 
@@ -99,6 +114,8 @@ UI_TRANSLATIONS: dict[str, dict[str, str]] = {
     "All": {"en": "All", "es": "Todas"},
     "Other": {"en": "Other", "es": "Otras"},
     "dvilOS Store": {"en": "dvilOS Store", "es": "dvilOS Store"},
+    "Online search is unavailable. Searching local Nixpkgs; this may take a few minutes…": {"en": "Online search is unavailable. Searching local Nixpkgs; this may take a few minutes…", "es": "La búsqueda en línea no está disponible. Buscando en Nixpkgs local; puede tardar unos minutos…"},
+    "Results from local Nixpkgs (online search unavailable).": {"en": "Results from local Nixpkgs (online search unavailable).", "es": "Resultados de Nixpkgs local (búsqueda en línea no disponible)."},
 }
 
 
@@ -263,53 +280,287 @@ class CatalogFetchThread(QThread):
             self.failed.emit(str(exc))
 
 
-class NixSearchThread(QThread):
-    finished_search = pyqtSignal(list, str)
-    failed_search = pyqtSignal(str)
+def rank_nix_results(results: list[dict[str, str]], query: str) -> list[dict[str, str]]:
+    q = query.strip().lower()
 
-    def __init__(self, query: str) -> None:
+    def rank(item: dict[str, str]) -> tuple[int, int]:
+        attr = item["attr"]
+        a = attr.lower()
+        n = item["name"].lower()
+        nested = a.count(".")
+        if attr == query:
+            return (0, nested)
+        if a == q:
+            return (1, nested)
+        if n == q:
+            return (2, nested)
+        if a.startswith(q):
+            return (3, nested)
+        if n.startswith(q):
+            return (4, nested)
+        if q in a or q in n:
+            return (5, nested)
+        return (6, 0)
+
+    # Stable sorting preserves the backend's relevance order within each group.
+    return sorted(results, key=rank)[:50]
+
+
+def clean_nix_results(entries: Any, query: str) -> list[dict[str, str]]:
+    results: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for attr, name, version, description in entries:
+        if not isinstance(attr, str) or not ATTR_RE.fullmatch(attr) or attr in seen:
+            continue
+        seen.add(attr)
+        results.append(
+            {
+                "attr": attr,
+                "name": str(name or attr),
+                "version": str(version or ""),
+                "description": str(description or tr("No description")),
+            }
+        )
+    return rank_nix_results(results, query)
+
+
+def discover_nixos_search_config(deadline: float) -> dict[str, str]:
+    """Refresh the public search configuration if the official frontend changes it."""
+    def fetch(url: str) -> str:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError()
+        req = urllib.request.Request(url, headers={"User-Agent": "dvilOS-Store/1.0"})
+        with urllib.request.urlopen(req, timeout=remaining) as resp:
+            return resp.read().decode("utf-8")
+
+    html = fetch(NIXOS_SEARCH_SITE + "/")
+    scripts = re.findall(r'<script[^>]+src="(/static/js/[^"]+[.]js)"', html)
+    scripts.sort(key=lambda path: 0 if "/index." in path else 1)
+    for path in scripts:
+        script = fetch(NIXOS_SEARCH_SITE + path)
+        version = re.search(r"elasticsearchMappingSchemaVersion\s*:\s*parseInt\(\s*['\"](\d+)", script)
+        username = re.search(r"elasticsearchUsername\s*:\s*['\"]([^'\"]+)", script)
+        password = re.search(r"elasticsearchPassword\s*:\s*['\"]([^'\"]+)", script)
+        if version and username and password:
+            config = {
+                "version": version.group(1),
+                "username": username.group(1),
+                "password": password.group(1),
+            }
+            NIXOS_SEARCH_CONFIG.update(config)
+            return config
+    raise ValueError("NixOS Search configuration not found")
+
+
+def fetch_online_nix_results(query: str) -> list[dict[str, str]]:
+    deadline = time.monotonic() + NIXOS_SEARCH_TIMEOUT
+    q = query.lower()
+    escaped = "".join("\\" + ch if ch in ("\\", "*", "?") else ch for ch in q)
+    payload = {
+        "size": 100,
+        "track_total_hits": False,
+        "_source": ["package_attr_name", "package_pname", "package_pversion", "package_description"],
+        "query": {
+            "bool": {
+                "filter": [{"term": {"type": "package"}}],
+                "should": [
+                    {"term": {"package_attr_name": {"value": query, "boost": 1000}}},
+                    {"term": {"package_attr_name": {"value": q, "boost": 900}}},
+                    {"term": {"package_pname": {"value": q, "boost": 500}}},
+                    {"prefix": {"package_attr_name": {"value": q, "boost": 100, "case_insensitive": True}}},
+                    {"wildcard": {"package_attr_name": {"value": f"*{escaped}*", "boost": 20, "case_insensitive": True}}},
+                    {
+                        "multi_match": {
+                            "query": query,
+                            "fields": [
+                                "package_attr_name.edge^4",
+                                "package_pname.edge^3",
+                                "package_description^2",
+                            ],
+                            "operator": "and",
+                        }
+                    },
+                ],
+                "minimum_should_match": 1,
+            }
+        },
+    }
+
+    def request(config: dict[str, str]) -> Any:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError()
+        token = base64.b64encode(f"{config['username']}:{config['password']}".encode()).decode("ascii")
+        url = f"{NIXOS_SEARCH_SITE}/backend/latest-{config['version']}-nixos-unstable/_search"
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Basic {token}",
+                "User-Agent": "dvilOS-Store/1.0",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=remaining) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    try:
+        data = request(dict(NIXOS_SEARCH_CONFIG))
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (401, 403, 404):
+            raise
+        exc.close()
+        data = request(discover_nixos_search_config(deadline))
+
+    if not isinstance(data, dict) or data.get("timed_out") or data.get("_shards", {}).get("failed", 0):
+        raise ValueError("Invalid NixOS Search response")
+    hits = data["hits"]["hits"]
+    entries = []
+    for hit in hits:
+        item = hit.get("_source") or {}
+        entries.append(
+            (
+                item.get("package_attr_name"),
+                item.get("package_pname"),
+                item.get("package_pversion"),
+                item.get("package_description"),
+            )
+        )
+    return clean_nix_results(entries, query)
+
+
+class NixSearchThread(QThread):
+    finished_search = pyqtSignal(list, str, int)
+    failed_search = pyqtSignal(str, int)
+    fallback_search = pyqtSignal(int)
+
+    def __init__(self, query: str, generation: int = 0) -> None:
         super().__init__()
         self.query = query.strip()
+        self.generation = generation
+        self.used_fallback = False
+        self._cancelled = threading.Event()
+
+    def cancel(self) -> None:
+        self._cancelled.set()
+
+    def _online(self) -> list[dict[str, str]]:
+        done = threading.Event()
+        outcome: dict[str, Any] = {}
+
+        def fetch() -> None:
+            try:
+                outcome["results"] = fetch_online_nix_results(self.query)
+            except Exception as exc:
+                outcome["error"] = exc
+            finally:
+                done.set()
+
+        # A daemon request lets cancellation and the overall deadline return immediately.
+        threading.Thread(target=fetch, daemon=True).start()
+        deadline = time.monotonic() + NIXOS_SEARCH_TIMEOUT
+        while not done.wait(0.05):
+            if self._cancelled.is_set():
+                return []
+            if time.monotonic() >= deadline:
+                raise TimeoutError()
+        if "error" in outcome:
+            raise outcome["error"]
+        return outcome["results"]
+
+    @staticmethod
+    def _stop_process(proc: subprocess.Popen) -> None:
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            proc.communicate(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            pass
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.communicate()
+
+    def _local(self) -> list[dict[str, str]]:
+        env = os.environ.copy()
+        env["NIXPKGS_ALLOW_UNFREE"] = "1"
+        proc = subprocess.Popen(
+            ["nix", "search", "--impure", "nixpkgs", self.query, "--json"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            start_new_session=True,
+        )
+        deadline = time.monotonic() + LOCAL_SEARCH_TIMEOUT
+        try:
+            while True:
+                if self._cancelled.is_set():
+                    self._stop_process(proc)
+                    return []
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    self._stop_process(proc)
+                    raise subprocess.TimeoutExpired(proc.args, LOCAL_SEARCH_TIMEOUT)
+                try:
+                    stdout, stderr = proc.communicate(timeout=min(0.1, remaining))
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+        finally:
+            if proc.poll() is None:
+                self._stop_process(proc)
+
+        if proc.returncode != 0:
+            raise RuntimeError(stderr.strip() or tr("Could not complete the Nixpkgs search."))
+        raw = json.loads(stdout or "{}")
+        entries = []
+        for full_key, info in raw.items():
+            parts = full_key.split(".")
+            if len(parts) >= 3 and parts[0] == "legacyPackages":
+                attr = ".".join(parts[2:])
+            else:
+                attr = full_key
+            if not isinstance(info, dict):
+                continue
+            entries.append((attr, info.get("pname"), info.get("version"), info.get("description")))
+        return clean_nix_results(entries, self.query)
 
     def run(self) -> None:
         try:
-            env = os.environ.copy()
-            env["NIXPKGS_ALLOW_UNFREE"] = "1"
-            proc = subprocess.run(
-                ["nix", "search", "nixpkgs", self.query, "--json"],
-                capture_output=True,
-                text=True,
-                env=env,
-                timeout=60,
-            )
-            if proc.returncode != 0:
-                msg = proc.stderr.strip() or tr("Could not complete the Nixpkgs search.")
-                self.failed_search.emit(msg)
-                return
-            raw = json.loads(proc.stdout or "{}")
-            results: list[dict[str, str]] = []
-            for full_key, info in raw.items():
-                parts = full_key.split(".")
-                if len(parts) >= 3 and parts[0] == "legacyPackages":
-                    attr = ".".join(parts[2:])
-                else:
-                    attr = full_key
-                if not ATTR_RE.match(attr):
-                    continue
-                results.append(
-                    {
-                        "attr": attr,
-                        "name": str(info.get("pname") or attr),
-                        "version": str(info.get("version") or ""),
-                        "description": str(info.get("description") or tr("No description")),
-                    }
-                )
-            results.sort(key=lambda r: (0 if r["attr"] == self.query else 1, len(r["attr"]), r["attr"]))
-            self.finished_search.emit(results[:50], self.query)
+            try:
+                results = self._online()
+            except Exception:
+                if self._cancelled.is_set():
+                    return
+                self.used_fallback = True
+                self.fallback_search.emit(self.generation)
+                results = self._local()
+            if not self._cancelled.is_set():
+                self.finished_search.emit(results, self.query, self.generation)
         except subprocess.TimeoutExpired:
-            self.failed_search.emit(tr("The Nixpkgs search timed out."))
+            if not self._cancelled.is_set():
+                self.failed_search.emit(tr("The Nixpkgs search timed out."), self.generation)
         except Exception as exc:
-            self.failed_search.emit(str(exc))
+            if not self._cancelled.is_set():
+                self.failed_search.emit(str(exc), self.generation)
+
+
+# Retain canceled workers until they finish; Qt must not destroy a running QThread.
+_ACTIVE_SEARCH_THREADS: set[NixSearchThread] = set()
+
+
+def _prune_search_threads() -> None:
+    for thread in list(_ACTIVE_SEARCH_THREADS):
+        if thread.isFinished() and thread.wait(0):
+            _ACTIVE_SEARCH_THREADS.discard(thread)
 
 
 class ApplyDialog(QDialog):
@@ -432,6 +683,7 @@ class StoreWindow(QMainWindow):
 
         self.fetch_thread: CatalogFetchThread | None = None
         self.search_thread: NixSearchThread | None = None
+        self.search_generation = 0
         self.try_processes: list[QProcess] = []
 
         self._build_ui()
@@ -577,7 +829,16 @@ class StoreWindow(QMainWindow):
             tr("Search for any Nixpkgs package to try it immediately or add it to extraPackages.")
         )
         self.nix_status_lbl.setObjectName("mutedText")
+        self.nix_status_lbl.setWordWrap(True)
+        self.nix_status_lbl.setTextFormat(Qt.TextFormat.PlainText)
         p2l.addWidget(self.nix_status_lbl)
+
+        self.nix_progress = QProgressBar()
+        self.nix_progress.setRange(0, 0)
+        self.nix_progress.setTextVisible(False)
+        self.nix_progress.setFixedHeight(6)
+        self.nix_progress.hide()
+        p2l.addWidget(self.nix_progress)
 
         self.nix_scroll = QScrollArea()
         self.nix_scroll.setWidgetResizable(True)
@@ -934,6 +1195,7 @@ class StoreWindow(QMainWindow):
             item = layout.takeAt(0)
             w = item.widget()
             if w is not None:
+                w.hide()
                 w.deleteLater()
 
     def _render_categories(self) -> None:
@@ -1024,7 +1286,7 @@ class StoreWindow(QMainWindow):
         actions = QHBoxLayout()
         actions.setSpacing(8)
 
-        if try_attr:
+        if try_attr and not installed:
             try_btn = QPushButton(tr("Try"))
             try_btn.setObjectName("secondaryBtn")
             try_btn.setToolTip(tr("Try without installing (nix run nixpkgs#{try_attr})", try_attr=try_attr))
@@ -1175,31 +1437,81 @@ class StoreWindow(QMainWindow):
         self._render_installed_list()
         self._render_nixpkgs_list()
 
+    def _cancel_nix_search(self) -> None:
+        if self.search_thread is not None:
+            self.search_thread.cancel()
+            self.search_thread = None
+        _prune_search_threads()
+
     def _start_nix_search(self) -> None:
         query = self.nix_query_input.text().strip()
-        if not query:
-            return
-        if self.search_thread and self.search_thread.isRunning():
-            return
-        self.nix_search_btn.setEnabled(False)
-        self.nix_status_lbl.setText(tr("Searching Nixpkgs for \"{query}\"…", query=query))
-        self.search_thread = NixSearchThread(query)
-        self.search_thread.finished_search.connect(self._on_nix_search_done)
-        self.search_thread.failed_search.connect(self._on_nix_search_failed)
-        self.search_thread.start()
+        self.search_generation += 1
+        generation = self.search_generation
+        self._cancel_nix_search()
 
-    def _on_nix_search_done(self, results: list[dict[str, str]], query: str) -> None:
+        self.nixpkgs_results = []
+        self._clear_layout(self.nix_list_layout)
+        self.nix_scroll.verticalScrollBar().setValue(0)
+        self.nix_query_input.setEnabled(True)
         self.nix_search_btn.setEnabled(True)
+
+        if not query:
+            self.nix_progress.hide()
+            self.nix_status_lbl.setText(
+                tr("Search for any Nixpkgs package to try it immediately or add it to extraPackages.")
+            )
+            return
+
+        self.nix_status_lbl.setText(tr('Searching Nixpkgs for "{query}"…', query=query))
+        self.nix_progress.show()
+        thread = NixSearchThread(query, generation)
+        self.search_thread = thread
+        _ACTIVE_SEARCH_THREADS.add(thread)
+        thread.finished_search.connect(self._on_nix_search_done)
+        thread.failed_search.connect(self._on_nix_search_failed)
+        thread.fallback_search.connect(self._on_nix_search_fallback)
+        thread.start()
+
+    def _on_nix_search_fallback(self, generation: int) -> None:
+        if generation != self.search_generation:
+            return
+        self.nix_status_lbl.setText(
+            tr("Online search is unavailable. Searching local Nixpkgs; this may take a few minutes…")
+        )
+
+    def _on_nix_search_done(self, results: list[dict[str, str]], query: str, generation: int) -> None:
+        if generation != self.search_generation:
+            return
+        self.nix_search_btn.setEnabled(True)
+        self.nix_progress.hide()
         self.nixpkgs_results = results
         if results:
-            self.nix_status_lbl.setText(tr("{count} results for \"{query}\" in Nixpkgs.", count=len(results), query=query))
+            status = tr('{count} results for "{query}" in Nixpkgs.', count=len(results), query=query)
         else:
-            self.nix_status_lbl.setText(tr("No packages found for \"{query}\".", query=query))
+            status = tr('No packages found for "{query}".', query=query)
+        if self.search_thread is not None and self.search_thread.used_fallback:
+            status += " " + tr("Results from local Nixpkgs (online search unavailable).")
+        self.nix_status_lbl.setText(status)
         self._render_nixpkgs_list()
 
-    def _on_nix_search_failed(self, err: str) -> None:
+    def _on_nix_search_failed(self, err: str, generation: int) -> None:
+        if generation != self.search_generation:
+            return
         self.nix_search_btn.setEnabled(True)
+        self.nix_progress.hide()
+        self.nixpkgs_results = []
+        self._render_nixpkgs_list()
         self.nix_status_lbl.setText(tr("Error searching Nixpkgs: {err}", err=err))
+
+    def closeEvent(self, event) -> None:
+        self.search_generation += 1
+        self._cancel_nix_search()
+        deadline = time.monotonic() + 1.5
+        for thread in list(_ACTIVE_SEARCH_THREADS):
+            thread.cancel()
+            thread.wait(max(0, int((deadline - time.monotonic()) * 1000)))
+        _prune_search_threads()
+        super().closeEvent(event)
 
     def _update_batch_bar(self) -> None:
         add_count = len(self.pending_add_modules) + len(self.pending_add_packages)
