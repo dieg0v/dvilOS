@@ -88,6 +88,7 @@ UI_TRANSLATIONS: dict[str, dict[str, str]] = {
     "Downloading and opening {label} (nix run nixpkgs#{attr})…": {"en": "Downloading and opening {label} (nix run nixpkgs#{attr})…", "es": "Descargando y abriendo {label} (nix run nixpkgs#{attr})…"},
     "Opening…": {"en": "Opening…", "es": "Abriendo…"},
     "Downloading or running {name}…": {"en": "Downloading or running {name}…", "es": "Descargando o ejecutando {name}…"},
+    "Close the active trial before installing.": {"en": "Close the active trial before installing.", "es": "Cierra la prueba activa antes de instalar."},
     "Could not start trial of {label} ({err}).": {"en": "Could not start trial of {label} ({err}).", "es": "No se pudo iniciar la prueba de {label} ({err})."},
     "Trial of {label} closed.": {"en": "Trial of {label} closed.", "es": "Prueba de {label} cerrada."},
     "code {code}": {"en": "code {code}", "es": "código {code}"},
@@ -1074,6 +1075,15 @@ class StoreWindow(QMainWindow):
                 aliases.update(self._catalog_aliases(app))
         return aliases
 
+    def _trial_active_for(self, aliases: set[str]) -> bool:
+        for attr in self.active_trials:
+            if f"package:{attr}" in aliases:
+                return True
+            for app in self.catalog_apps:
+                if app.get("tryAttr") == attr and self._catalog_aliases(app) & aliases:
+                    return True
+        return False
+
     def _find_job(self, aliases: set[str]) -> StoreJob | None:
         jobs = ([self.active_job] if self.active_job is not None else []) + self.job_queue
         for job in jobs:
@@ -1138,6 +1148,8 @@ class StoreWindow(QMainWindow):
         job = build_job()
         if job is None:
             return
+        if job.action == "install" and self._trial_active_for(aliases):
+            return
         installing = job.action == "install"
         title = tr("Install {name}?", name=job.name) if installing else tr("Remove {name}?", name=job.name)
         dialog = QMessageBox(self)
@@ -1167,6 +1179,8 @@ class StoreWindow(QMainWindow):
         if not confirmed or self.live_mode or self._closing or self._find_job(aliases) is not None:
             return
         current = build_job()
+        if current is not None and current.action == "install" and self._trial_active_for(aliases):
+            return
         if current is None or current.action != job.action:
             self._render_all()
             return
@@ -1174,6 +1188,8 @@ class StoreWindow(QMainWindow):
 
     def _enqueue_job(self, job: StoreJob) -> None:
         if self.live_mode or self._closing or self._find_job(job.aliases) is not None:
+            return
+        if job.action == "install" and self._trial_active_for(job.aliases):
             return
         if self.active_job is None and not self.job_queue:
             self._start_job(job)
@@ -1493,6 +1509,9 @@ class StoreWindow(QMainWindow):
         if self.live_mode:
             act_btn.setEnabled(False)
             act_btn.setToolTip(tr("Not available in Live Mode. Install dvilOS to install applications."))
+        elif not installed and job is None and try_attr and try_attr in self.active_trials:
+            act_btn.setEnabled(False)
+            act_btn.setToolTip(tr("Close the active trial before installing."))
         act_btn.clicked.connect(on_toggle)
         actions.addWidget(act_btn)
 
