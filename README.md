@@ -36,13 +36,33 @@ dvilOS runs on any x86_64 PC or laptop with UEFI, and comes tuned out of the box
 
 ## Live ISO and Installation
 
-Download the latest available `dvilOS-<version>-x86_64.iso` and its `.sha256` file from [GitHub Releases](https://github.com/dieg0v/dvilOS/releases). The Live ISO boots directly into the dvilOS desktop so you can try it without changing your disk.
+Download the latest available `dvilOS-<version>-x86_64.iso` and its `.sha256` file from [GitHub Releases](https://github.com/dieg0v/dvilOS/releases). If the ISO is published in parts, download every `.part*` file instead and join them as described in [Split ISO downloads](#split-iso-downloads). The Live ISO boots directly into the dvilOS desktop so you can try it without changing your disk.
 
 Optionally verify the download before flashing:
 
 - **macOS**: run `shasum -a 256 dvilOS-<version>-x86_64.iso` and compare the result with the `.sha256` file.
 - **Windows (PowerShell)**: run `Get-FileHash .\dvilOS-<version>-x86_64.iso -Algorithm SHA256` and compare the result.
 - **Linux**: run `sha256sum -c dvilOS-<version>-x86_64.iso.sha256`.
+
+### Split ISO downloads
+
+GitHub Releases limits individual files to 2 GiB. When the Live ISO is larger, it is published in parts (`dvilOS-<version>-x86_64.iso.part00`, `dvilOS-<version>-x86_64.iso.part01`, ...) together with `dvilOS-<version>-x86_64.iso.sha256`. Download every part and the `.sha256` file, join the parts back into the ISO, and verify the checksum before flashing.
+
+**macOS / Linux**
+
+```bash
+cat dvilOS-<version>-x86_64.iso.part* > dvilOS-<version>-x86_64.iso
+```
+
+Then check the checksum with `shasum -a 256 -c dvilOS-<version>-x86_64.iso.sha256` on macOS, or `sha256sum -c dvilOS-<version>-x86_64.iso.sha256` on Linux.
+
+**Windows (CMD)**
+
+```cmd
+copy /b dvilOS-<version>-x86_64.iso.part00 + dvilOS-<version>-x86_64.iso.part01 dvilOS-<version>-x86_64.iso
+```
+
+If there are more parts, list them all in order before the output file name. Then run `certutil -hashfile dvilOS-<version>-x86_64.iso SHA256` and compare the result with the contents of the `.sha256` file.
 
 **Warning:** flashing the ISO erases the USB drive. Double-check which drive you select. The examples below use version 0.2.0; replace the filename with the version you downloaded.
 
@@ -85,7 +105,7 @@ sudo dd if=dvilOS-0.2.0-x86_64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 
 ### Build the ISO
 
-GitHub Actions builds and attaches the Live ISO to the corresponding GitHub Release whenever a `v*` tag is pushed. It can also be started manually from the **Release Live ISO** workflow. ISO files are retained for the three newest releases that contain them; older releases and their tags remain available.
+GitHub Actions builds and attaches the Live ISO to the corresponding GitHub Release whenever a `v*` tag is pushed. It can also be started manually from the **Release Live ISO** workflow. If the ISO exceeds 1900 MiB, the workflow splits it into parts (see [Split ISO downloads](#split-iso-downloads)). ISO files are retained for the three newest releases that contain them; older releases and their tags remain available.
 
 To build it locally:
 
