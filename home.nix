@@ -100,13 +100,13 @@ let
   crystalDockDefaults = ./files/crystal-dock;
   appSelection = import ./modules/apps-selection.nix { inherit lib dvilosLocal; };
   dockLaunchers =
-    [ "org.kde.dolphin" "firefox" "com.mitchellh.ghostty" ]
+    [ "org.kde.dolphin" "org.dvilos.store" "com.mitchellh.ghostty" ]
     ++ map (app: app.dock) (
       lib.filter (app: app ? dock && appSelection.has app.id) appSelection.all
     )
     ++ [ "systemsettings" ];
   allDockLaunchers =
-    [ "org.kde.dolphin" "firefox" "com.mitchellh.ghostty" ]
+    [ "org.kde.dolphin" "org.dvilos.store" "com.mitchellh.ghostty" ]
     ++ map (app: app.dock) (lib.filter (app: app ? dock) appSelection.all)
     ++ [ "systemsettings" ];
 

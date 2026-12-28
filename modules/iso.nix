@@ -3,20 +3,11 @@
 let
   dvilosVersion = lib.strings.trim (builtins.readFile ../VERSION);
 
-  appList = pkgs.writeText "dvilos-apps" (
-    lib.concatMapStrings (
-      category:
-      lib.concatMapStrings (
-        app: app.id + "|" + category.name + "|" + app.label + "\n"
-      ) category.apps
-    ) (import ./apps-catalog.nix)
-  );
 
   installer = pkgs.runCommand "dvilos-install" { nativeBuildInputs = [ pkgs.makeWrapper ]; } ''
     install -Dm0755 ${../files/dvilos-install.sh} $out/bin/dvilos-install
     patchShebangs $out/bin/dvilos-install
     wrapProgram $out/bin/dvilos-install \
-      --set DVILOS_APP_LIST "${appList}" \
       --prefix PATH : "${lib.makeBinPath [ pkgs.cryptsetup ]}" \
       --set DVILOS_ISO_VERSION "${dvilosVersion}" \
       --set DVILOS_ZONEINFO "${pkgs.tzdata}/share/zoneinfo" \
@@ -103,6 +94,8 @@ in
   # The Live session should not try to update itself.
   systemd.user.timers.dvilos-update-check.enable = lib.mkForce false;
 
+  environment.etc."dvilos-live".text = "1\n";
+
   programs.firefox.enable = true;
 
   environment.systemPackages = with pkgs; [
@@ -131,7 +124,7 @@ in
           ${installerDesktop}/share/applications/dvilos-install.desktop \
           "${config.home.homeDirectory}/Desktop/Instalar dvilOS.desktop"
         run ${pkgs.gnused}/bin/sed -i \
-          's|^launchers=.*|launchers="org.kde.dolphin;firefox;com.mitchellh.ghostty;dvilos-install;systemsettings"|' \
+          's|^launchers=.*|launchers="org.kde.dolphin;firefox;org.dvilos.store;com.mitchellh.ghostty;dvilos-install;systemsettings"|' \
           "${config.xdg.configHome}/crystal-dock/KDE/panel_1.conf"
       '';
   };

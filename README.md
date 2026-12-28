@@ -20,7 +20,7 @@ dvilOS runs on any x86_64 PC or laptop with UEFI, and comes tuned out of the box
 
 ## Installed Applications
 
-Both installation profiles include the dvilOS desktop, Firefox, Ghostty, Dolphin, Fuzzel, Crystal Dock, Wi-Fi/Bluetooth, the updater, and basic command-line tools. The **customizable** profile lets you choose any of the applications below; the **base** profile does not install them.
+Fresh installations include the minimal dvilOS desktop, **dvilOS Store**, Ghostty, Dolphin, Fuzzel, Crystal Dock, Wi-Fi/Bluetooth, the updater, and basic command-line tools (the Live ISO also includes Firefox). All additional applications — including Firefox — can be installed, removed in batches, or tried on the fly (`nix run`) from **dvilOS Store**, backed by the curated catalog in [`dieg0v/dvilOS-store`](https://github.com/dieg0v/dvilOS-store) plus advanced Nixpkgs search.
 
 - **Browsers**: Firefox (with AutoFirma & FNMT policies), Google Chrome
 - **Development**: Cursor, Zed, Ghostty, Docker + Docker Compose, lazydocker, Gitnuro, FileZilla, Beekeeper Studio, Postman, Grok Bot (`pkgs/grok-bot.nix`)
@@ -176,7 +176,7 @@ Example `/etc/dvilos/local.nix`:
 
 If omitted, `timezone`, `locale`, and `keymap` default to the values shown above. `includeApps` defaults to `true`, so existing installations keep all applications. Set it to `false` for the base profile, or back to `true` for the full profile, then rebuild the system. `keymap` sets both the console and graphical keyboard layouts.
 
-`selectedApps` takes precedence over `includeApps` and installs only the listed applications, plus Firefox and the base system. The available IDs are defined in `modules/apps-catalog.nix`; an empty list installs no additional catalog applications. If `selectedApps` is omitted, `includeApps` controls the installation as before.
+`selectedApps` takes precedence over `includeApps` and installs only the listed catalog applications (including `firefox`) on top of the base system and `dvilOS Store`. The available IDs are defined in `modules/apps-catalog.nix`; an empty list installs no additional catalog applications. If `selectedApps` is omitted, `includeApps` controls the installation as before (defaulting to `true` for existing installs).
 
 `extraPackages` is an optional list of additional Nixpkgs attribute names, for example `[ "gimp" "kdePackages.kdenlive" ]`. It defaults to `[ ]` and is installed with either profile. These packages are updated together with the system.
 

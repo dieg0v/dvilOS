@@ -159,8 +159,8 @@ in
 {
   config = lib.mkMerge [
     {
-      # Firefox is included in both installation profiles.
-      programs.firefox.enable = true;
+      # Firefox is optional and selectable via dvilOS Store (still included in the Live ISO).
+      programs.firefox.enable = has "firefox";
 
       assertions = [
         {
@@ -177,7 +177,7 @@ in
     # Spanish e-signature tools (AutoFirma + Configurador FNMT with Firefox integration)
     programs.autofirma = {
       enable = true;
-      firefoxIntegration.enable = true;
+      firefoxIntegration.enable = has "firefox";
       # EADTrust upstream cert URLs currently fail hash verification in autofirma-nix;
       # keep all other Spanish government CAs (FNMT-RCM, DGP/DNIe, ACCV, Izenpe, etc.).
       truststore.package = defaultTruststore.override {
@@ -191,7 +191,7 @@ in
 
     programs.configuradorfnmt = {
       enable = true;
-      firefoxIntegration.enable = true;
+      firefoxIntegration.enable = has "firefox";
     };
 
     })

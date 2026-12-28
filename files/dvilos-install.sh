@@ -1,3 +1,4 @@
+===INSTALL_SH===
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
@@ -21,19 +22,7 @@ PASSWORD=""
 LUKS_PASSPHRASE=""
 ENCRYPT=0
 CRYPT_OPENED=0
-INCLUDE_APPS=true
-APP_IDS=()
-APP_CATEGORIES=()
-APP_LABELS=()
-APP_CHECKED=()
-SELECTED_APPS=()
-CHECKLIST_ACTIVE=0
-CHECKLIST_STTY=""
-CHECKLIST_CURSOR=0
-CHECKLIST_START=0
-CHECKLIST_CANCELLED=0
-CHECKLIST_KEY=""
-CHECKLIST_COLS=80
+PROFILE_NAME="Base + dvilOS Store"
 
 die() {
   printf '\n%sError:%s %s\n' "$RED" "$RESET" "$*" >&2
@@ -43,9 +32,6 @@ die() {
 cleanup() {
   local rc=$?
   trap - EXIT ERR INT TERM
-  if declare -F restore_checklist_terminal >/dev/null; then
-    restore_checklist_terminal
-  fi
   PASSWORD=""
   LUKS_PASSPHRASE=""
   if [[ $LOCAL_BOUND -eq 1 ]]; then
@@ -101,357 +87,6 @@ close_cryptroot() {
   return 1
 }
 
-load_app_catalog() {
-  local list="${DVILOS_APP_LIST:-}" script_dir catalog data id category label
-  if [[ -n $list && -r $list ]]; then
-    data=$(cat -- "$list")
-  else
-    script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-    catalog="$script_dir/modules/apps-catalog.nix"
-    if [[ -r $catalog ]] && command -v nix >/dev/null 2>&1; then
-      data=$(DVILOS_CATALOG="$catalog" nix eval --impure --raw --expr '
-        let
-          catalog = import (builtins.getEnv "DVILOS_CATALOG");
-          join = builtins.concatStringsSep "";
-        in join (map (c: join (map (a: a.id + "|" + c.name + "|" + a.label + "\n") c.apps)) catalog)
-      ') || die "No se pudo leer la lista de aplicaciones."
-    else
-      die "No se encuentra la lista de aplicaciones."
-    fi
-  fi
-
-  APP_IDS=()
-  APP_CATEGORIES=()
-  APP_LABELS=()
-  APP_CHECKED=()
-  while IFS='|' read -r id category label; do
-    [[ -n $id ]] || continue
-    [[ $id =~ ^[a-z0-9][a-z0-9-]*$ && -n $category && -n $label ]] \
-      || die "La lista de aplicaciones no es válida."
-    APP_IDS+=("$id")
-    APP_CATEGORIES+=("$category")
-    APP_LABELS+=("$label")
-    APP_CHECKED+=(1)
-  done <<< "$data"
-  [[ ${#APP_IDS[@]} -gt 0 ]] || die "La lista de aplicaciones está vacía."
-}
-
-restore_checklist_terminal() {
-  if [[ ${CHECKLIST_ACTIVE:-0} -eq 1 ]]; then
-    CHECKLIST_ACTIVE=0
-    stty "$CHECKLIST_STTY" 2>/dev/null || true
-    printf '\033[0m\033[?25h\033[?1049l'
-  fi
-}
-
-read_checklist_key() {
-  local c seq
-  CHECKLIST_KEY=""
-  IFS= read -rsn1 -d '' c || return 1
-  if [[ $c == $'\033' ]]; then
-    c=""
-    if ! IFS= read -rsn1 -d '' -t 0.3 c; then
-      CHECKLIST_KEY=ESC
-      return 0
-    fi
-    if [[ $c == '[' || $c == O ]]; then
-      seq=""
-      while IFS= read -rsn1 -d '' -t 0.3 c; do
-        seq+=$c
-        if [[ $c == [A-Za-z~] ]]; then
-          break
-        fi
-      done
-      case "$seq" in
-        A) CHECKLIST_KEY=UP ;;
-        B) CHECKLIST_KEY=DOWN ;;
-        '5~') CHECKLIST_KEY=PGUP ;;
-        '6~') CHECKLIST_KEY=PGDN ;;
-        H|'1~'|'7~') CHECKLIST_KEY=HOME ;;
-        F|'4~'|'8~') CHECKLIST_KEY=END ;;
-        *) CHECKLIST_KEY=OTHER ;;
-      esac
-    else
-      CHECKLIST_KEY=OTHER
-    fi
-    return 0
-  fi
-  CHECKLIST_KEY=$c
-}
-
-checklist_line() {
-  local text=$1 style=${2-} width=$((CHECKLIST_COLS - 1))
-  (( width > 0 )) || width=1
-  if (( ${#text} > width )); then
-    text=${text:0:width}
-  fi
-  printf '%s%s\033[0m\033[K\n' "$style" "$text"
-}
-
-render_checklist() {
-  local rows cols i count=0 current_line=0 start end available
-  local -a lines=() kinds=()
-  local mark prefix position=""
-
-  rows=24
-  cols=80
-  read -r rows cols < <(stty size 2>/dev/null || printf '24 80\n') || true
-  [[ $rows =~ ^[0-9]+$ ]] && (( rows > 0 )) || rows=24
-  [[ $cols =~ ^[0-9]+$ ]] && (( cols > 0 )) || cols=80
-  CHECKLIST_COLS=$cols
-
-  for ((i = 0; i < ${#APP_IDS[@]}; i++)); do
-    if (( i == 0 )) || [[ ${APP_CATEGORIES[i]} != "${APP_CATEGORIES[i-1]}" ]]; then
-      lines+=("${APP_CATEGORIES[i]}")
-      kinds+=(category)
-    fi
-    if [[ ${APP_CHECKED[i]} == 1 ]]; then
-      mark='[x]'
-      count=$((count + 1))
-    else
-      mark='[ ]'
-    fi
-    if (( i == CHECKLIST_CURSOR )); then
-      prefix='>'
-      current_line=${#lines[@]}
-      kinds+=(current)
-    else
-      prefix=' '
-      kinds+=(item)
-    fi
-    lines+=("$prefix $mark ${APP_LABELS[i]}")
-  done
-
-  available=$((rows - 11))
-  (( available >= 3 )) || available=3
-
-  start=$CHECKLIST_START
-  if (( current_line < start )); then
-    start=$current_line
-  fi
-  # Keep the category heading visible when its first application is selected.
-  if (( current_line > 0 )) && [[ ${kinds[current_line-1]} == category ]] && (( current_line - 1 < start )); then
-    start=$((current_line - 1))
-  fi
-  if (( current_line >= start + available )); then
-    start=$((current_line - available + 1))
-  fi
-  if (( start > ${#lines[@]} - available )); then
-    start=$((${#lines[@]} - available))
-  fi
-  (( start >= 0 )) || start=0
-  CHECKLIST_START=$start
-  end=$((start + available))
-  (( end <= ${#lines[@]} )) || end=${#lines[@]}
-
-  printf '\033[H'
-  checklist_line "=== Elige las aplicaciones que quieres instalar ===" "$BOLD"
-  checklist_line "  ↑ / ↓    Moverte por la lista"
-  checklist_line "  Espacio  Marcar [x] o desmarcar [ ]"
-  checklist_line "  A        Marcar o desmarcar todas"
-  checklist_line "  Enter    Confirmar la selección"
-  checklist_line "  Q / Esc  Volver atrás"
-  checklist_line "Firefox y las herramientas básicas se instalan siempre."
-  checklist_line ""
-  for ((i = start; i < end; i++)); do
-    case "${kinds[i]}" in
-      category) checklist_line "${lines[i]}" "$BOLD" ;;
-      current) checklist_line "${lines[i]}" $'\033[7m' ;;
-      *) checklist_line "${lines[i]}" ;;
-    esac
-  done
-  for ((i = end - start; i < available; i++)); do
-    checklist_line ""
-  done
-  if (( start > 0 || end < ${#lines[@]} )); then
-    position=" — usa las flechas para ver más"
-  fi
-  checklist_line ""
-  checklist_line "Seleccionadas: $count de ${#APP_IDS[@]}$position"
-  printf '\033[J'
-}
-
-select_apps() {
-  local i count last target
-  if [[ ! -t 0 || ! -t 1 ]]; then
-    die "La selección de aplicaciones requiere una terminal interactiva."
-  fi
-  [[ ${#APP_IDS[@]} -gt 0 ]] || load_app_catalog
-
-  CHECKLIST_STTY=$(stty -g) || die "No se pudo preparar la terminal."
-  CHECKLIST_ACTIVE=1
-  stty -echo -icanon -icrnl min 1 time 0
-  printf '\033[?1049h\033[?25l\033[2J\033[H'
-  last=$((${#APP_IDS[@]} - 1))
-  CHECKLIST_CANCELLED=0
-
-  while true; do
-    render_checklist
-    if ! read_checklist_key; then
-      restore_checklist_terminal
-      die "Se ha cerrado la entrada. Instalación cancelada."
-    fi
-    case "$CHECKLIST_KEY" in
-      UP)
-        if (( CHECKLIST_CURSOR > 0 )); then
-          CHECKLIST_CURSOR=$((CHECKLIST_CURSOR - 1))
-        else
-          CHECKLIST_CURSOR=$last
-        fi
-        ;;
-      DOWN)
-        if (( CHECKLIST_CURSOR < last )); then
-          CHECKLIST_CURSOR=$((CHECKLIST_CURSOR + 1))
-        else
-          CHECKLIST_CURSOR=0
-        fi
-        ;;
-      PGUP)
-        CHECKLIST_CURSOR=$((CHECKLIST_CURSOR - 5))
-        (( CHECKLIST_CURSOR >= 0 )) || CHECKLIST_CURSOR=0
-        ;;
-      PGDN)
-        CHECKLIST_CURSOR=$((CHECKLIST_CURSOR + 5))
-        (( CHECKLIST_CURSOR <= last )) || CHECKLIST_CURSOR=$last
-        ;;
-      HOME) CHECKLIST_CURSOR=0 ;;
-      END) CHECKLIST_CURSOR=$last ;;
-      ' ')
-        if [[ ${APP_CHECKED[CHECKLIST_CURSOR]} == 1 ]]; then
-          APP_CHECKED[CHECKLIST_CURSOR]=0
-        else
-          APP_CHECKED[CHECKLIST_CURSOR]=1
-        fi
-        ;;
-      a|A)
-        count=0
-        for ((i = 0; i <= last; i++)); do
-          if [[ ${APP_CHECKED[i]} == 1 ]]; then
-            count=$((count + 1))
-          fi
-        done
-        if (( count == ${#APP_IDS[@]} )); then
-          target=0
-        else
-          target=1
-        fi
-        for ((i = 0; i <= last; i++)); do
-          APP_CHECKED[i]=$target
-        done
-        ;;
-      ''|$'\n'|$'\r') break ;;
-      q|Q|ESC)
-        CHECKLIST_CANCELLED=1
-        break
-        ;;
-    esac
-  done
-  restore_checklist_terminal
-}
-
-set_base_profile() {
-  INCLUDE_APPS=false
-  SELECTED_APPS=()
-  PROFILE_NAME="Base (ligera, sin suite completa de apps)"
-}
-
-show_selected_apps() {
-  local i
-  printf '\n%s=== Aplicaciones seleccionadas (%s de %s) ===%s\n\n' \
-    "$BOLD" "${#SELECTED_APPS[@]}" "${#APP_IDS[@]}" "$RESET"
-  printf '  Incluye siempre el escritorio dvilOS, Firefox y las herramientas básicas.\n'
-  if (( ${#SELECTED_APPS[@]} == 0 )); then
-    printf '  No has seleccionado aplicaciones adicionales: se usará la instalación base.\n'
-  else
-    for ((i = 0; i < ${#APP_IDS[@]}; i++)); do
-      if [[ ${APP_CHECKED[i]} == 1 ]]; then
-        printf '  [x] %s\n' "${APP_LABELS[i]}"
-      fi
-    done
-  fi
-  printf '\n'
-}
-
-choose_profile() {
-  local profile confirm_apps i action
-  while true; do
-    printf '\n%s=== Tipo de instalación ===%s\n\n' "$BOLD" "$RESET"
-    cat <<'MENU'
-  1) Instalación base (ligera, sin suite completa de apps)
-     Incluye el escritorio dvilOS, Firefox, Ghostty, Dolphin, Fuzzel,
-     Crystal Dock, Wi-Fi/Bluetooth, el actualizador y herramientas básicas
-     de terminal. Es el mismo entorno que estás probando en el Live.
-     Se instala más rápido y ocupa menos espacio en disco.
-
-  2) Instalación con apps (personalizable)
-     Incluye todo lo anterior y además las aplicaciones que elijas:
-     desarrollo, comunicación, ofimática, multimedia, copias de seguridad,
-     firma electrónica y virtualización. Todas aparecen marcadas y puedes
-     desmarcar las que no quieras. Cuantas más elijas, más tiempo y espacio
-     necesitará la instalación.
-
-MENU
-    ask profile "Elige el tipo de instalación (1 o 2)"
-    case "$profile" in
-      1)
-        set_base_profile
-        return 0
-        ;;
-      2)
-        while true; do
-          select_apps
-          if (( CHECKLIST_CANCELLED == 1 )); then
-            break
-          fi
-          SELECTED_APPS=()
-          for ((i = 0; i < ${#APP_IDS[@]}; i++)); do
-            if [[ ${APP_CHECKED[i]} == 1 ]]; then
-              SELECTED_APPS+=("${APP_IDS[i]}")
-            fi
-          done
-          show_selected_apps
-          action=""
-          while [[ -z $action ]]; do
-            ask confirm_apps "1) Confirmar selección, 2) Modificar selección, 3) Volver atrás" "1"
-            case "$confirm_apps" in
-              1|2|3) action=$confirm_apps ;;
-              *) printf 'Selección no válida. Escribe 1, 2 o 3.\n' ;;
-            esac
-          done
-          if [[ $action == 1 ]]; then
-            if (( ${#SELECTED_APPS[@]} == 0 )); then
-              set_base_profile
-            elif (( ${#SELECTED_APPS[@]} == ${#APP_IDS[@]} )); then
-              INCLUDE_APPS=true
-              PROFILE_NAME="Con apps (todas: ${#SELECTED_APPS[@]})"
-            else
-              INCLUDE_APPS=true
-              PROFILE_NAME="Con apps (personalizada: ${#SELECTED_APPS[@]} de ${#APP_IDS[@]})"
-            fi
-            return 0
-          fi
-          if [[ $action == 3 ]]; then
-            break
-          fi
-        done
-        ;;
-      *) printf 'Selección no válida. Escribe 1 o 2.\n' ;;
-    esac
-  done
-}
-
-selected_apps_nix() {
-  local id
-  if (( ${#SELECTED_APPS[@]} == 0 )); then
-    printf '[ ]'
-    return 0
-  fi
-  printf '[\n'
-  for id in "${SELECTED_APPS[@]}"; do
-    printf '    "%s"\n' "$id"
-  done
-  printf '  ]'
-}
 
 choose_encryption() {
   local answer repeat
@@ -663,6 +298,9 @@ unmount_target() {
 }
 
 printf '\n%s=== Instalador de dvilOS ===%s\n\n' "$BOLD" "$RESET"
+printf 'Se instalará el sistema base de dvilOS junto con %sdvilOS Store%s.\n' "$BOLD" "$RESET"
+printf 'Podrás instalar Firefox, Chrome, Cursor, Docker y el resto de aplicaciones\n'
+printf 'en cualquier momento tras reiniciar desde dvilOS Store.\n\n'
 
 [[ -d /sys/firmware/efi ]] || die "Este instalador requiere arrancar en modo UEFI. Reinicia el USB seleccionando EFI Boot."
 mountpoint -q /iso || die "Ejecuta este instalador desde la sesión Live de dvilOS."
@@ -812,7 +450,6 @@ while true; do
   printf 'Distribución no válida. Ejemplos: es, us, gb, latam, fr.\n'
 done
 
-choose_profile
 choose_encryption
 
 ISO_VERSION=${DVILOS_ISO_VERSION:-}
@@ -943,10 +580,9 @@ cat > /mnt/etc/dvilos/local.nix <<EOF
   timezone = $(nix_string "$TIMEZONE");
   locale = $(nix_string "$LOCALE");
   keymap = $(nix_string "$KEYMAP");
-  # selectedApps lists the installed catalog apps and takes precedence.
-  # Remove selectedApps to use includeApps: true for all apps, false for none.
-  includeApps = $INCLUDE_APPS;
-  selectedApps = $(selected_apps_nix);
+  # Managed by dvilOS Store (selectedApps takes precedence over includeApps).
+  includeApps = false;
+  selectedApps = [ ];
   # Additional Nixpkgs packages, e.g. [ "gimp" "kdePackages.kdenlive" ].
   extraPackages = [ ];
 }
@@ -1007,10 +643,8 @@ fi
 
 printf '\n%s=== dvilOS se ha instalado correctamente ===%s\n' "$BOLD" "$RESET"
 printf 'Tipo de instalación: %s\n' "$PROFILE_NAME"
-printf 'Puedes cambiar las aplicaciones más adelante en /etc/dvilos/local.nix:\n'
-printf '  selectedApps = [ ... ];  -> aplicaciones del catálogo que quieres instalar\n'
-printf '  extraPackages = [ ... ]; -> paquetes adicionales de Nixpkgs\n'
-printf 'Después aplica el cambio con: sudo nixos-rebuild switch --impure --flake /etc/nixos#dvilOS\n'
+printf 'Abre %sdvilOS Store%s desde el dock o el menú para instalar Firefox, Chrome,\n' "$BOLD" "$RESET"
+printf 'Cursor, Docker y cualquier otra aplicación de Nixpkgs cuando quieras.\n'
 if [[ $ENCRYPT -eq 1 ]]; then
   printf 'El disco está cifrado: dvilOS te pedirá la contraseña de cifrado en cada arranque.\n'
 fi
@@ -1024,3 +658,4 @@ case "$answer" in
     printf 'Puedes reiniciar más tarde con el comando reboot.\n'
     ;;
 esac
+

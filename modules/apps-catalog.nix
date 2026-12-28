@@ -4,6 +4,7 @@
   {
     name = "Navegadores";
     apps = [
+      { id = "firefox"; label = "Firefox"; keys = [ ]; dock = "firefox"; }
       { id = "chrome"; label = "Google Chrome"; keys = [ "google-chrome" ]; }
     ];
   }

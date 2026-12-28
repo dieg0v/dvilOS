@@ -11,6 +11,7 @@ in
     ./modules/extra-packages.nix
     ./modules/hardware-mac.nix
     ./modules/updater.nix
+    ./modules/store.nix
   ];
 
   # Bootloader (UEFI)
