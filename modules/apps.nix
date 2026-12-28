@@ -151,11 +151,10 @@ let
       }
     );
 
+  selection = import ./apps-selection.nix { inherit lib dvilosLocal; };
+  inherit (selection) has;
   includeApps = dvilosLocal.includeApps or true;
-  catalog = import ./apps-catalog.nix;
-  catalogKeys = builtins.filter (key: key != null) (
-    lib.concatMap (category: map (app: app.key or null) category.apps) catalog
-  );
+  catalogKeys = lib.concatMap (app: app.keys) selection.all;
 in
 {
   config = lib.mkMerge [
@@ -168,9 +167,13 @@ in
           assertion = builtins.isBool includeApps;
           message = "includeApps in /etc/dvilos/local.nix must be true or false.";
         }
+        {
+          assertion = builtins.deepSeq selection.selected true;
+          message = "Invalid selectedApps in /etc/dvilos/local.nix.";
+        }
       ];
     }
-    (lib.mkIf (includeApps == true) {
+    (lib.mkIf (has "autofirma") {
     # Spanish e-signature tools (AutoFirma + Configurador FNMT with Firefox integration)
     programs.autofirma = {
       enable = true;
@@ -191,9 +194,15 @@ in
       firefoxIntegration.enable = true;
     };
 
+    })
+    (lib.mkIf (has "docker") {
     # Docker daemon + user group access
     virtualisation.docker.enable = true;
-    users.users.${dvilosLocal.username}.extraGroups = [ "docker" "libvirtd" ];
+    users.users.${dvilosLocal.username}.extraGroups = [ "docker" ];
+
+    })
+    (lib.mkIf (has "virt-manager") {
+    users.users.${dvilosLocal.username}.extraGroups = [ "libvirtd" ];
 
     # Virtual machines with Virt-Manager (QEMU/KVM, emulated TPM, USB redirection).
     # OVMF firmware is available by default in recent libvirtd.
@@ -207,6 +216,8 @@ in
     };
     virtualisation.spiceUSBRedirection.enable = true;
 
+    })
+    (lib.mkIf (selection.selected != [ ]) {
     environment.systemPackages =
       let
         packages = with pkgs; {
@@ -254,7 +265,9 @@ in
         missing = lib.subtractLists catalogKeys (builtins.attrNames packages);
       in
       assert missing == [ ] || throw ("Apps missing from modules/apps-catalog.nix: " + builtins.concatStringsSep ", " missing);
-      map (key: builtins.getAttr key packages) catalogKeys;
+      map (key: builtins.getAttr key packages) (
+        lib.concatMap (app: app.keys) (lib.filter (app: has app.id) selection.all)
+      );
     })
   ];
 }

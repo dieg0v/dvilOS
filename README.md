@@ -20,7 +20,7 @@ dvilOS runs on any x86_64 PC or laptop with UEFI, and comes tuned out of the box
 
 ## Installed Applications
 
-Both installation profiles include the dvilOS desktop, Firefox, Ghostty, Dolphin, Fuzzel, Crystal Dock, Wi-Fi/Bluetooth, the updater, and basic command-line tools. The **full** profile adds the applications below; the **base** profile does not.
+Both installation profiles include the dvilOS desktop, Firefox, Ghostty, Dolphin, Fuzzel, Crystal Dock, Wi-Fi/Bluetooth, the updater, and basic command-line tools. The **customizable** profile lets you choose any of the applications below; the **base** profile does not install them.
 
 - **Browsers**: Firefox (with AutoFirma & FNMT policies), Google Chrome
 - **Development**: Cursor, Zed, Ghostty, Docker + Docker Compose, lazydocker, Gitnuro, FileZilla, Beekeeper Studio, Postman, Grok Bot (`pkgs/grok-bot.nix`)
@@ -34,6 +34,7 @@ Both installation profiles include the dvilOS desktop, Firefox, Ghostty, Dolphin
 ## Hardware
 
 - **Broadcom Wi-Fi**: redistributable firmware for `brcmfmac` (e.g. MacBook Pro 2017 A1708) and the `broadcom-sta` (`wl`) driver for BCM4360 Macs (e.g. MacBook Air 2015).
+- **FaceTime HD webcam**: the `facetimehd` driver and its firmware are enabled in both the Live ISO and installed systems (e.g. MacBook Air 2015).
 - **Bluetooth**: enabled by default and powered on at boot; Plasma 6 includes BlueDevil for the tray applet and device management.
 
 ## Live ISO and Installation
@@ -102,7 +103,7 @@ sudo dd if=dvilOS-0.2.0-x86_64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 1. Insert the USB drive and boot in UEFI mode. On an **Intel MacBook**, turn on or restart the Mac while holding **Option (⌥)**, then select **EFI Boot**. On other PCs, choose the USB drive from the boot menu. Disable Secure Boot if the firmware prevents the USB from starting.
 2. The Live desktop logs in automatically. Try dvilOS and connect to Wi-Fi from the network icon in the top bar.
 3. To install, double-click **Instalar dvilOS** on the desktop, or run `sudo dvilos-install` in Ghostty.
-4. Follow the wizard to choose a disk and create your user. The installer requires you to type `SI` before **erasing the entire selected disk**. Choose the **base** installation (the same lightweight desktop as the Live ISO) or the **full** installation (which lists all additional applications for confirmation). You can also encrypt the root partition with **LUKS2**; its passphrase is then required at every boot. The installer needs an internet connection.
+4. Follow the wizard to choose a disk and create your user. The installer requires you to type `SI` before **erasing the entire selected disk**. Choose the **base** installation (the same lightweight desktop as the Live ISO) or the **customizable** installation with applications. The latter opens an interactive checklist with all applications selected: use the arrow keys to move, **Space** to select or deselect an application, **A** to select or deselect all, **Enter** to confirm, and **Q** or **Esc** to go back. A summary of the selected applications is shown before continuing. You can also encrypt the root partition with **LUKS2**; its passphrase is then required at every boot. The installer needs an internet connection.
 5. When installation finishes, restart the computer and remove the USB drive.
 
 ### Build the ISO
@@ -132,7 +133,7 @@ nix build .#nixosConfigurations.dvilOS-iso.config.system.build.isoImage
 ├── modules/
 │   ├── desktop.nix            # Plasma 6, SDDM theme, PipeWire, fonts, Ghostty software-GL wrapper
 │   ├── keyboard.nix           # macOS-style xremap keybindings
-│   ├── hardware-mac.nix       # Broadcom Wi-Fi drivers, redistributable firmware, and Bluetooth
+│   ├── hardware-mac.nix       # Broadcom Wi-Fi, FaceTime HD webcam, firmware, and Bluetooth
 │   ├── iso.nix              # Live desktop ISO
 │   └── apps.nix               # Desktop, dev, office, Docker, and Spanish e-signature tools
 ├── pkgs/
@@ -153,7 +154,7 @@ sudo nixos-rebuild switch --impure --flake /etc/nixos#dvilOS
 
 Machine-specific identity and regional settings live outside this repository so the public flake stays free of usernames, passwords, and SSH keys:
 
-- `/etc/dvilos/local.nix`: sets `hostname`, `username`, `fullName`, optional public `authorizedKeys`, `timezone`, `locale`, `keymap`, and `includeApps` (passwords are never stored in Nix files; they live only as hashes in `/etc/shadow`).
+- `/etc/dvilos/local.nix`: sets `hostname`, `username`, `fullName`, optional public `authorizedKeys`, `timezone`, `locale`, `keymap`, `includeApps`, `selectedApps`, and `extraPackages` (passwords are never stored in Nix files; they live only as hashes in `/etc/shadow`).
 - `/etc/dvilos/hardware-configuration.nix`: machine-specific disk and hardware configuration.
 
 Example `/etc/dvilos/local.nix`:
@@ -168,10 +169,16 @@ Example `/etc/dvilos/local.nix`:
   locale = "es_ES.UTF-8";
   keymap = "es";
   includeApps = true;
+  selectedApps = [ "chrome" "docker" ];
+  extraPackages = [ ];
 }
 ```
 
 If omitted, `timezone`, `locale`, and `keymap` default to the values shown above. `includeApps` defaults to `true`, so existing installations keep all applications. Set it to `false` for the base profile, or back to `true` for the full profile, then rebuild the system. `keymap` sets both the console and graphical keyboard layouts.
+
+`selectedApps` takes precedence over `includeApps` and installs only the listed applications, plus Firefox and the base system. The available IDs are defined in `modules/apps-catalog.nix`; an empty list installs no additional catalog applications. If `selectedApps` is omitted, `includeApps` controls the installation as before.
+
+`extraPackages` is an optional list of additional Nixpkgs attribute names, for example `[ "gimp" "kdePackages.kdenlive" ]`. It defaults to `[ ]` and is installed with either profile. These packages are updated together with the system.
 
 ## Updating dvilOS
 

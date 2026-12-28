@@ -3,14 +3,12 @@
 let
   dvilosVersion = lib.strings.trim (builtins.readFile ../VERSION);
 
-  appList = pkgs.writeText "dvilos-full-apps" (
+  appList = pkgs.writeText "dvilos-apps" (
     lib.concatMapStrings (
       category:
-      "  " + category.name + ":\n    "
-      + lib.concatStringsSep ", " (
-        map (app: app.label) (lib.filter (app: app.label != null) category.apps)
-      )
-      + "\n"
+      lib.concatMapStrings (
+        app: app.id + "|" + category.name + "|" + app.label + "\n"
+      ) category.apps
     ) (import ./apps-catalog.nix)
   );
 

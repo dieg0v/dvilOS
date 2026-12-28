@@ -8,6 +8,7 @@ in
     ./modules/desktop.nix
     ./modules/keyboard.nix
     ./modules/apps.nix
+    ./modules/extra-packages.nix
     ./modules/hardware-mac.nix
     ./modules/updater.nix
   ];

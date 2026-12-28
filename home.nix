@@ -98,6 +98,17 @@ let
   # Crystal Dock rewrites its own settings, so install writable copies.
   # Reapply declarative defaults only when those defaults change.
   crystalDockDefaults = ./files/crystal-dock;
+  appSelection = import ./modules/apps-selection.nix { inherit lib dvilosLocal; };
+  dockLaunchers =
+    [ "org.kde.dolphin" "firefox" "com.mitchellh.ghostty" ]
+    ++ map (app: app.dock) (
+      lib.filter (app: app ? dock && appSelection.has app.id) appSelection.all
+    )
+    ++ [ "systemsettings" ];
+  allDockLaunchers =
+    [ "org.kde.dolphin" "firefox" "com.mitchellh.ghostty" ]
+    ++ map (app: app.dock) (lib.filter (app: app ? dock) appSelection.all)
+    ++ [ "systemsettings" ];
 
   seedCrystalDock = pkgs.writeShellScript "dvilos-seed-crystal-dock" ''
     set -eu
@@ -108,8 +119,8 @@ let
       for name in appearance.conf panel_1.conf; do
         ${pkgs.coreutils}/bin/install -m 0644 "$defaults/$name" "$dir/$name"
       done
-      ${lib.optionalString (!(dvilosLocal.includeApps or true)) ''
-        ${pkgs.gnused}/bin/sed -i 's|^launchers=.*|launchers="org.kde.dolphin;firefox;com.mitchellh.ghostty;systemsettings"|' "$dir/panel_1.conf"
+      ${lib.optionalString (dockLaunchers != allDockLaunchers) ''
+        ${pkgs.gnused}/bin/sed -i 's|^launchers=.*|launchers="${lib.concatStringsSep ";" dockLaunchers}"|' "$dir/panel_1.conf"
       ''}
       ${pkgs.coreutils}/bin/ln -sfn "$defaults" "$dir/.dvilos-defaults"
     fi

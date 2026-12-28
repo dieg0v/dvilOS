@@ -14,6 +14,9 @@
   # Keep brcmfmac available for newer Broadcom cards.
   boot.blacklistedKernelModules = [ "b43" "bcma" "ssb" "brcmsmac" ];
 
+  # Apple FaceTime HD webcam (Broadcom 1570), including its firmware.
+  hardware.facetimehd.enable = true;
+
   # Bluetooth enabled by default; Plasma 6 adds BlueDevil automatically.
   hardware.bluetooth.enable = true;
   hardware.bluetooth.powerOnBoot = true;

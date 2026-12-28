@@ -1,88 +1,78 @@
-# Full installation profile. The installer displays this list, and
-# modules/apps.nix installs exactly the packages listed here.
+# Selectable applications. The installer, modules/apps.nix and the initial
+# Crystal Dock launchers are all generated from this catalog.
 [
   {
     name = "Navegadores";
     apps = [
-      { key = "google-chrome"; label = "Google Chrome"; }
+      { id = "chrome"; label = "Google Chrome"; keys = [ "google-chrome" ]; }
     ];
   }
   {
     name = "Desarrollo e IA";
     apps = [
-      { key = "code-cursor"; label = "Cursor"; }
-      { key = "zed"; label = "Zed"; }
-      { key = "grok-bot"; label = "Grok Bot"; }
+      { id = "cursor"; label = "Cursor"; keys = [ "code-cursor" ]; dock = "cursor"; }
+      { id = "zed"; label = "Zed"; keys = [ "zed" ]; dock = "dev.zed.zed"; }
+      { id = "grok-bot"; label = "Grok Bot"; keys = [ "grok-bot" ]; }
     ];
   }
   {
     name = "Docker";
     apps = [
-      { label = "Docker"; }
-      { key = "docker-compose"; label = "Docker Compose"; }
-      { key = "lazydocker"; label = "lazydocker"; }
+      { id = "docker"; label = "Docker (incluye Docker Compose y lazydocker)"; keys = [ "docker-compose" "lazydocker" ]; }
     ];
   }
   {
     name = "Git, FTP, bases de datos y API";
     apps = [
-      { key = "gitnuro"; label = "Gitnuro"; }
-      { key = "filezilla"; label = "FileZilla"; }
-      { key = "beekeeper-studio"; label = "Beekeeper Studio"; }
-      { key = "postman"; label = "Postman"; }
+      { id = "gitnuro"; label = "Gitnuro"; keys = [ "gitnuro" ]; }
+      { id = "filezilla"; label = "FileZilla"; keys = [ "filezilla" ]; }
+      { id = "beekeeper-studio"; label = "Beekeeper Studio"; keys = [ "beekeeper-studio" ]; }
+      { id = "postman"; label = "Postman"; keys = [ "postman" ]; }
     ];
   }
   {
     name = "Comunicación y calendario";
     apps = [
-      { key = "telegram-desktop"; label = "Telegram"; }
-      { key = "thunderbird"; label = "Thunderbird"; }
+      { id = "telegram"; label = "Telegram"; keys = [ "telegram-desktop" ]; }
+      { id = "thunderbird"; label = "Thunderbird"; keys = [ "thunderbird" ]; dock = "thunderbird"; }
     ];
   }
   {
     name = "Ofimática y utilidades";
     apps = [
-      { key = "libreoffice-qt6"; label = "LibreOffice"; }
-      { key = "hunspell"; label = "Corrector ortográfico en español"; }
-      { key = "hunspell-es"; label = null; }
-      { key = "okular"; label = "Okular"; }
-      { key = "gwenview"; label = "Gwenview"; }
-      { key = "kate"; label = "Kate"; }
-      { key = "kcalc"; label = "KCalc"; }
-      { key = "ark"; label = "Ark"; }
+      { id = "libreoffice"; label = "LibreOffice (incluye corrector ortográfico en español)"; keys = [ "libreoffice-qt6" "hunspell" "hunspell-es" ]; }
+      { id = "kde-utilities"; label = "Utilidades KDE (Okular, Gwenview, Kate, KCalc y Ark)"; keys = [ "okular" "gwenview" "kate" "kcalc" "ark" ]; }
     ];
   }
   {
     name = "Descargas";
     apps = [
-      { key = "motrix"; label = "Motrix"; }
+      { id = "motrix"; label = "Motrix"; keys = [ "motrix" ]; }
     ];
   }
   {
     name = "Copias de seguridad";
     apps = [
-      { key = "vorta"; label = "Vorta"; }
-      { key = "borgbackup"; label = "BorgBackup"; }
+      { id = "vorta"; label = "Vorta (incluye BorgBackup)"; keys = [ "vorta" "borgbackup" ]; }
     ];
   }
   {
     name = "Multimedia";
     apps = [
-      { key = "spotify"; label = "Spotify"; }
-      { key = "vlc"; label = "VLC"; }
+      { id = "spotify"; label = "Spotify"; keys = [ "spotify" ]; }
+      { id = "vlc"; label = "VLC"; keys = [ "vlc" ]; }
     ];
   }
   {
     name = "Virtualización";
     apps = [
-      { label = "Virt-Manager (QEMU/KVM, TPM virtual y redirección USB)"; }
+      { id = "virt-manager"; label = "Virt-Manager (QEMU/KVM, TPM virtual y redirección USB)"; keys = [ ]; }
     ];
   }
   {
     name = "Firma electrónica";
     apps = [
-      { label = "AutoFirma"; }
-      { label = "Configurador FNMT (ambos integrados con Firefox)"; }
+      { id = "autofirma"; label = "AutoFirma y Configurador FNMT (integrados con Firefox)"; keys = [ ]; }
     ];
   }
 ]
