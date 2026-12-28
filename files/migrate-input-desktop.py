@@ -20,6 +20,8 @@ CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
 STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "dvilos"
 MARKER = STATE / "migrated-input-desktop-v1"
 DEVICES = STATE / "pointer-defaults-v1.json"
+SPEED_MARKER = STATE / "migrated-pointer-speed-v2"
+POINTER_SPEED = "0.6"
 
 BUSCTL = os.environ.get("DVILOS_BUSCTL") or shutil.which("busctl") or "busctl"
 KWRITE = os.environ.get("DVILOS_KWRITE") or shutil.which("kwriteconfig6") or "kwriteconfig6"
@@ -201,11 +203,11 @@ def migrate_once():
     for group in (["Mouse"], ["Touchpad"],
                   ["Libinput", "Defaults", "Pointer"],
                   ["Libinput", "Defaults", "Touchpad"]):
-        write("kcminputrc", group, "PointerAcceleration", "0.5")
+        write("kcminputrc", group, "PointerAcceleration", POINTER_SPEED)
         write("kcminputrc", group, "NaturalScroll", False)
 
     for group in saved_device_groups():
-        write("kcminputrc", group, "PointerAcceleration", "0.5")
+        write("kcminputrc", group, "PointerAcceleration", POINTER_SPEED)
         write("kcminputrc", group, "NaturalScroll", False)
 
     migrate_shortcuts()
@@ -222,6 +224,83 @@ def migrate_once():
 
     save_devices(devices)
     MARKER.write_text("migrated\n", encoding="utf-8")
+
+
+def updated_speed(current):
+    """Replace the previous default or an unset speed, preserving custom speeds."""
+    if current is None or str(current).strip() == "":
+        return POINTER_SPEED
+    try:
+        value = float(str(current).replace(",", "."))
+    except ValueError:
+        return POINTER_SPEED
+    if value in (0.0, 0.5):
+        return POINTER_SPEED
+    return str(current)
+
+
+def is_pointer_device(p):
+    if not (p.get("pointer") or p.get("touchpad")):
+        return False
+    if p.get("touchpad"):
+        return True
+    return not (p.get("touch") or p.get("tabletTool") or p.get("tabletPad"))
+
+
+def live_pointer_devices():
+    if not has_owner("org.kde.KWin"):
+        return []
+    data = dbus("org.kde.KWin", "/org/kde/KWin/InputDevice", "org.freedesktop.DBus.Properties",
+                "Get", "ss", "org.kde.KWin.InputDeviceManager", "devicesSysNames", check=False)
+    if not data:
+        return []
+    result = []
+    for dev in data[0]["data"]:
+        path = f"/org/kde/KWin/InputDevice/{dev}"
+        props = dbus("org.kde.KWin", path, "org.freedesktop.DBus.Properties", "GetAll",
+                     "s", "org.kde.KWin.InputDevice", check=False)
+        if props:
+            p = {k: v["data"] for k, v in props[0].items()}
+            if is_pointer_device(p):
+                result.append((path, p))
+    return result
+
+
+def migrate_pointer_speed():
+    # KWin Wayland only reads pointer speed from each device's own
+    # [Libinput][vendor][product][name] group; generic defaults are ignored.
+    if SPEED_MARKER.exists():
+        return
+    live = live_pointer_devices()
+    groups = [["Mouse"], ["Touchpad"],
+              ["Libinput", "Defaults", "Pointer"],
+              ["Libinput", "Defaults", "Touchpad"]]
+    groups += saved_device_groups()
+    for _, p in live:
+        if p.get("supportsPointerAcceleration"):
+            groups.append(["Libinput", str(p["vendor"]), str(p["product"]), p["name"]])
+
+    speeds = {}
+    for group in groups:
+        ident = json.dumps(group, ensure_ascii=False)
+        if ident in speeds:
+            continue
+        current = read("kcminputrc", group, "PointerAcceleration", "")
+        speed = updated_speed(current)
+        speeds[ident] = speed
+        if current != speed:
+            write("kcminputrc", group, "PointerAcceleration", speed)
+        if read("kcminputrc", group, "NaturalScroll", "") == "":
+            write("kcminputrc", group, "NaturalScroll", False)
+
+    for path, p in live:
+        if p.get("supportsPointerAcceleration"):
+            group = ["Libinput", str(p["vendor"]), str(p["product"]), p["name"]]
+            speed = speeds[json.dumps(group, ensure_ascii=False)]
+            set_property(path, "pointerAcceleration", "d", speed)
+            if speed == POINTER_SPEED:
+                write("kcminputrc", group, "PointerAcceleration", speed)
+    SPEED_MARKER.write_text("migrated\n", encoding="utf-8")
 
 
 def set_property(path, name, kind, value):
@@ -246,19 +325,15 @@ def apply_devices():
             if not result:
                 continue
             p = {k: v["data"] for k, v in result[0].items()}
-            if not (p.get("pointer") or p.get("touchpad")):
-                continue
-            if p.get("touch") or p.get("tabletTool") or p.get("tabletPad"):
-                continue
-            if p.get("name") == "xremap":
+            if not is_pointer_device(p):
                 continue
             group = ["Libinput", str(p["vendor"]), str(p["product"]), p["name"]]
             ident = device_id(group)
             if ident in devices:
                 continue
             if p.get("supportsPointerAcceleration"):
-                set_property(path, "pointerAcceleration", "d", "0.5")
-                write("kcminputrc", group, "PointerAcceleration", "0.5")
+                set_property(path, "pointerAcceleration", "d", POINTER_SPEED)
+                write("kcminputrc", group, "PointerAcceleration", POINTER_SPEED)
             if p.get("supportsNaturalScroll"):
                 set_property(path, "naturalScroll", "b", "false")
                 write("kcminputrc", group, "NaturalScroll", False)
@@ -273,6 +348,7 @@ def apply_devices():
 def apply():
     with locked():
         migrate_once()
+        migrate_pointer_speed()
         return apply_devices()
 
 
@@ -292,6 +368,10 @@ def watch():
                 continue
             if pending and line.strip().startswith("string "):
                 pending = False
+                apply()
+                # KWin may finish registering a hot-plugged device shortly after
+                # announcing it. Already initialized devices are left unchanged.
+                time.sleep(0.5)
                 apply()
     finally:
         monitor.terminate()

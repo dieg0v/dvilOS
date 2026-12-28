@@ -208,7 +208,9 @@ let
       panel.addWidget("org.kde.plasma.panelspacer");
       panel.addWidget("org.dvilos.updater");
       panel.addWidget("org.kde.plasma.systemtray");
-      panel.addWidget("org.kde.plasma.digitalclock");
+      const clock = panel.addWidget("org.kde.plasma.digitalclock");
+      clock.currentConfigGroup = ["Appearance"];
+      clock.writeConfig("showDate", false);
     ' && printf "seeded\n" > "$marker"
   '';
 in
@@ -428,6 +430,7 @@ in
       Description = "Apply dvilOS defaults to newly connected mice and touchpads";
       PartOf = [ "plasma-workspace.target" ];
       After = [ "plasma-kwin_wayland.service" ];
+      X-Restart-Triggers = [ "${migrateInputDesktop}" ];
     };
     Service = {
       Type = "simple";

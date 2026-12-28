@@ -128,12 +128,12 @@ in
   services.libinput = {
     enable = true;
     mouse = {
-      accelSpeed = "0.5";
+      accelSpeed = "0.6";
       naturalScrolling = false;
     };
     touchpad = {
       tapping = true;
-      accelSpeed = "0.5";
+      accelSpeed = "0.6";
       naturalScrolling = false;
       clickMethod = "clickfinger";
       disableWhileTyping = true;

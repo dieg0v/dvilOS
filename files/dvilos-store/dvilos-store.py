@@ -64,6 +64,8 @@ ATTR_RE = re.compile(r"^[A-Za-z0-9_+'-]+(\.[A-Za-z0-9_+'-]+)*$")
 
 
 UI_TRANSLATIONS: dict[str, dict[str, str]] = {
+    "No internet connection": {"en": "No internet connection", "es": "Sin conexión a internet"},
+    "Could not connect. Check your network connection and try again.": {"en": "Could not connect. Check your network connection and try again.", "es": "No se pudo conectar. Comprueba tu conexión de red e inténtalo de nuevo."},
     "Installed apps": {"en": "Installed", "es": "Instaladas"},
     "Invalid catalog.json format": {"en": "Invalid catalog.json format", "es": "Formato de catalog.json no válido"},
     "Catalog updated from GitHub": {"en": "Catalog updated from GitHub", "es": "Catálogo actualizado desde GitHub"},
@@ -271,6 +273,88 @@ def resolve_icon(name: str | None) -> QIcon:
         if not icon.isNull():
             return icon
     return QIcon()
+
+
+NETWORK_CHECK_URLS = (
+    "https://cache.nixos.org/nix-cache-info",
+    "https://github.com",
+    "https://search.nixos.org",
+)
+OFFLINE_TITLE = "No internet connection"
+OFFLINE_MESSAGE = "Could not connect. Check your network connection and try again."
+
+NETWORK_ERROR_RE = re.compile(
+    r"could not resolve host|couldn't resolve host|could not resolve hostname|"
+    r"unable to download|failed to download|error downloading|"
+    r"temporary failure in name resolution|name or service not known|"
+    r"nodename nor servname|no address associated with hostname|"
+    r"network is unreachable|network unreachable|no route to host|"
+    r"failed to connect|couldn't connect|could not connect|connection refused|"
+    r"connection timed out|connection reset|connection aborted|"
+    r"operation timed out|timed out|timeout was reached|"
+    r"ssl connect error|tls connection|transfer closed|"
+    r"curl error|urlopen error|remote end closed|"
+    r"unable to download|some substitutes for the outputs|"
+    r"failed to fetch|cannot connect|could not fetch|"
+    r"no se pudo resolver|la red es inaccesible",
+    re.IGNORECASE,
+)
+
+
+def has_internet_connection(timeout: float = 2.5) -> bool:
+    """Return quickly if any service used by the store is reachable."""
+    online = threading.Event()
+    finished = threading.Event()
+    lock = threading.Lock()
+    remaining = [len(NETWORK_CHECK_URLS)]
+
+    def probe(url: str) -> None:
+        try:
+            req = urllib.request.Request(
+                url, method="HEAD", headers={"User-Agent": "dvilOS-Store/1.0"}
+            )
+            with urllib.request.urlopen(req, timeout=timeout):
+                online.set()
+        except urllib.error.HTTPError as exc:
+            # An HTTP response still proves that the server is reachable.
+            exc.close()
+            online.set()
+        except Exception:
+            pass
+        finally:
+            with lock:
+                remaining[0] -= 1
+                if remaining[0] == 0:
+                    finished.set()
+
+    for url in NETWORK_CHECK_URLS:
+        threading.Thread(target=probe, args=(url,), daemon=True).start()
+
+    deadline = time.monotonic() + timeout
+    while not online.is_set() and not finished.is_set():
+        left = deadline - time.monotonic()
+        if left <= 0:
+            break
+        online.wait(min(0.05, left))
+    return online.is_set()
+
+
+def is_network_error(output: str) -> bool:
+    return bool(output and NETWORK_ERROR_RE.search(output))
+
+
+def failure_is_offline(output: str) -> bool:
+    """Classify a failed operation, ignoring transient warnings when online."""
+    if not is_network_error(output):
+        return False
+    if not has_internet_connection():
+        return True
+    # The connection may have recovered, but the operation still failed.
+    errors = [
+        line for line in output.splitlines()
+        if re.match(r"\s*(error:|error\b)", line, re.IGNORECASE)
+    ]
+    return any(is_network_error(line) for line in errors) or not errors
 
 
 class CatalogFetchThread(QThread):
@@ -552,9 +636,11 @@ class NixSearchThread(QThread):
         try:
             try:
                 results = self._online()
-            except Exception:
+            except Exception as exc:
                 if self._cancelled.is_set():
                     return
+                if not has_internet_connection():
+                    raise ConnectionError(OFFLINE_MESSAGE) from exc
                 self.used_fallback = True
                 self.fallback_search.emit(self.generation)
                 results = self._local()
@@ -565,7 +651,10 @@ class NixSearchThread(QThread):
                 self.failed_search.emit(tr("The Nixpkgs search timed out."), self.generation)
         except Exception as exc:
             if not self._cancelled.is_set():
-                self.failed_search.emit(str(exc), self.generation)
+                if isinstance(exc, ConnectionError) or failure_is_offline(str(exc)):
+                    self.failed_search.emit(OFFLINE_MESSAGE, self.generation)
+                else:
+                    self.failed_search.emit(str(exc), self.generation)
 
 
 # Retain canceled workers until they finish; Qt must not destroy a running QThread.
@@ -595,6 +684,7 @@ class StoreJob:
         self.plan_path: str | None = None
         self.proc: QProcess | None = None
         self.decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        self.output = ""
 
 
 class LogDialog(QDialog):
@@ -1182,8 +1272,27 @@ class StoreWindow(QMainWindow):
     def _reload_installed(self) -> None:
         self.active_modules, self.extra_packages = load_installed_state()
 
+    def _show_offline_dialog(self) -> None:
+        if self._closing or getattr(self, "_offline_dialog_open", False):
+            return
+        self._offline_dialog_open = True
+        try:
+            QMessageBox.warning(self, tr(OFFLINE_TITLE), tr(OFFLINE_MESSAGE))
+        finally:
+            self._offline_dialog_open = False
+
+    def _require_network(self) -> bool:
+        if has_internet_connection():
+            return True
+        self._set_status(tr(OFFLINE_MESSAGE))
+        self._show_offline_dialog()
+        return False
+
     def refresh_catalog(self, silent: bool = False) -> None:
         if self.fetch_thread and self.fetch_thread.isRunning():
+            return
+        if not silent and not self._require_network():
+            self.refresh_btn.setEnabled(True)
             return
         self.refresh_btn.setEnabled(False)
         if not silent:
@@ -1203,6 +1312,9 @@ class StoreWindow(QMainWindow):
         self.refresh_btn.setEnabled(True)
         if silent:
             self._set_status(tr("Cannot connect to GitHub; using local catalog ({count} applications)", count=len(self.catalog_apps)))
+        elif failure_is_offline(err) or not has_internet_connection():
+            self._set_status(tr("Cannot connect to GitHub; using local catalog ({count} applications)", count=len(self.catalog_apps)))
+            self._show_offline_dialog()
         else:
             self._set_status(tr("Could not update the catalog ({err}); using local copy.", err=err))
 
@@ -1308,6 +1420,9 @@ class StoreWindow(QMainWindow):
         if job.action == "install" and self._trial_active_for(aliases):
             return
         installing = job.action == "install"
+        # Removing an application can rebuild from files already in the Nix store.
+        if installing and not self._require_network():
+            return
         title = tr("Install {name}?", name=job.name) if installing else tr("Remove {name}?", name=job.name)
         dialog = QMessageBox(self)
         dialog.setIcon(QMessageBox.Icon.Question)
@@ -1392,10 +1507,14 @@ class StoreWindow(QMainWindow):
             return
         data = bytes(job.proc.readAllStandardOutput())
         text = job.decoder.decode(data, final=final)
+        job.output = (job.output + text)[-65536:]
         self._append_log(text)
 
     def _start_job(self, job: StoreJob) -> None:
         self.active_job = job
+        if job.action == "install" and not has_internet_connection():
+            self._finish_job(job, 1, start_error=tr(OFFLINE_MESSAGE))
+            return
         previous = self.log_dialog is not None and bool(self.log_dialog.log.toPlainText())
         self._append_log(("\n" if previous else "") + self._job_action_text(job) + "\n")
         try:
@@ -1458,7 +1577,12 @@ class StoreWindow(QMainWindow):
             return
         self._read_job_output(job, final=True)
         self._cleanup_job_plan(job)
-        if start_error:
+        offline = start_error == tr(OFFLINE_MESSAGE)
+        if not offline and not start_error and code not in (0, 126, 127):
+            offline = failure_is_offline(job.output)
+        if offline:
+            message = tr(OFFLINE_MESSAGE)
+        elif start_error:
             message = start_error
         elif code == 0:
             if job.action == "install":
@@ -1485,6 +1609,8 @@ class StoreWindow(QMainWindow):
                 self._start_job(self.job_queue.pop(0))
             self._update_trial_progress()
             self._render_all()
+        if offline:
+            QTimer.singleShot(0, self._show_offline_dialog)
 
     def _update_trial_progress(self) -> None:
         self.trial_progress.setVisible(self.active_job is not None or bool(self.active_trials))
@@ -1496,6 +1622,8 @@ class StoreWindow(QMainWindow):
             return
         if self._find_job(self._nixpkgs_aliases(attr)) is not None:
             return
+        if not self._require_network():
+            return
         self._set_status(tr("Downloading and opening {label} (nix run nixpkgs#{attr})…", label=label, attr=attr))
         proc = QProcess(self)
         env = proc.processEnvironment()
@@ -1503,6 +1631,8 @@ class StoreWindow(QMainWindow):
             env.insert(k, v)
         env.insert("NIXPKGS_ALLOW_UNFREE", "1")
         proc.setProcessEnvironment(env)
+        proc.setProperty("dvilosStderr", "")
+        proc.readyReadStandardError.connect(lambda p=proc: self._read_try_error(p))
         proc.finished.connect(lambda code, _st, p=proc, a=attr, name=label: self._on_try_finished(p, a, name, code))
         proc.errorOccurred.connect(lambda err, p=proc, a=attr, name=label: self._on_try_error(p, a, name, err))
         self.active_trials[attr] = proc
@@ -1524,16 +1654,32 @@ class StoreWindow(QMainWindow):
         self._update_trial_progress()
         self._render_all()
 
+    @staticmethod
+    def _read_try_error(proc: QProcess) -> str:
+        previous = proc.property("dvilosStderr") or ""
+        data = bytes(proc.readAllStandardError()).decode("utf-8", errors="replace")
+        output = (str(previous) + data)[-65536:]
+        proc.setProperty("dvilosStderr", output)
+        return output
+
     def _on_try_finished(self, proc: QProcess, attr: str, label: str, code: int) -> None:
         if self.active_trials.get(attr) is not proc:
             return
+        offline = False
         if code == 0:
             message = tr("Trial of {label} closed.", label=label)
         else:
-            err = bytes(proc.readAllStandardError()).decode("utf-8", errors="replace").strip().splitlines()
-            tail = err[-1] if err else tr("code {code}", code=code)
-            message = tr("Trial of {label} finished ({tail}).", label=label, tail=tail)
+            output = self._read_try_error(proc).strip()
+            offline = failure_is_offline(output)
+            if offline:
+                message = tr(OFFLINE_MESSAGE)
+            else:
+                err = output.splitlines()
+                tail = err[-1] if err else tr("code {code}", code=code)
+                message = tr("Trial of {label} finished ({tail}).", label=label, tail=tail)
         self._finish_trial(proc, attr, message)
+        if offline:
+            self._show_offline_dialog()
 
     def _on_try_error(self, proc: QProcess, attr: str, label: str, error: QProcess.ProcessError) -> None:
         if self.active_trials.get(attr) is not proc:
@@ -2009,6 +2155,12 @@ class StoreWindow(QMainWindow):
             )
             return
 
+        if not has_internet_connection():
+            self.nix_progress.hide()
+            self.nix_status_lbl.setText(tr(OFFLINE_MESSAGE))
+            self._show_offline_dialog()
+            return
+
         self.nix_status_lbl.setText(tr('Searching Nixpkgs for "{query}"…', query=query))
         self.nix_progress.show()
         thread = NixSearchThread(query, generation)
@@ -2048,7 +2200,11 @@ class StoreWindow(QMainWindow):
         self.nix_progress.hide()
         self.nixpkgs_results = []
         self._render_nixpkgs_list()
-        self.nix_status_lbl.setText(tr("Error searching Nixpkgs: {err}", err=err))
+        if err == OFFLINE_MESSAGE:
+            self.nix_status_lbl.setText(tr(OFFLINE_MESSAGE))
+            self._show_offline_dialog()
+        else:
+            self.nix_status_lbl.setText(tr("Error searching Nixpkgs: {err}", err=err))
 
     def closeEvent(self, event) -> None:
         if self.active_job is not None or self.job_queue:

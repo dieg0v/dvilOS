@@ -103,10 +103,11 @@ def plasma_running() -> bool:
     return False
 
 
-def migrate_live(kickoff: bool, desktop: bool) -> bool:
+def migrate_live(kickoff: bool, desktop: bool, clock: bool = False) -> bool:
     script = """
 var migrateKickoff = %s;
 var migrateDesktop = %s;
+var migrateClock = %s;
 var oldIcons = %s;
 var ok = true;
 if (migrateKickoff) {
@@ -132,10 +133,20 @@ if (migrateDesktop) {
     }
   });
 }
+if (migrateClock) {
+  panels().concat(desktops()).forEach(function(c) {
+    c.widgets("org.kde.plasma.digitalclock").forEach(function(w) {
+      w.currentConfigGroup = ["Appearance"];
+      w.writeConfig("showDate", false);
+      if (String(w.readConfig("showDate", "true")) !== "false") ok = false;
+    });
+  });
+}
 print(ok ? "dvilos-migration-ok" : "dvilos-migration-failed");
 """ % (
         json.dumps(kickoff),
         json.dumps(desktop),
+        json.dumps(clock),
         json.dumps(list(OLD_ICONS)),
     )
 
@@ -186,17 +197,21 @@ def main() -> int:
     desktop_marker = state_dir / "migrated-desktop-manual-v1"
     kickoff = not kickoff_marker.exists()
     desktop = not desktop_marker.exists()
+    clock_marker = state_dir / "migrated-clock-hide-date-v1"
+    clock = not clock_marker.exists()
 
     def finish():
         if kickoff:
             kickoff_marker.write_text("migrated\n", encoding="utf-8")
         if desktop:
             desktop_marker.write_text("migrated\n", encoding="utf-8")
+        if clock:
+            clock_marker.write_text("migrated\n", encoding="utf-8")
 
     if plasma_running():
-        if not kickoff and not desktop:
+        if not kickoff and not desktop and not clock:
             return 0
-        if migrate_live(kickoff, desktop):
+        if migrate_live(kickoff, desktop, clock):
             finish()
         return 0
 
@@ -247,6 +262,12 @@ def main() -> int:
         if not header:
             continue
         kv = get_kv(lines)
+        if clock and re.fullmatch(r"\[Containments\]\[\d+\](?:\[Applets\]\[\d+\])+", header) and kv.get("plugin") == "org.kde.plasma.digitalclock":
+            appearance = header + "[Configuration][Appearance]"
+            idx = index()
+            current = get_kv(sections[idx[appearance]][1]).get("showDate", "") if appearance in idx else ""
+            if current != "false":
+                update(appearance, "showDate", "false")
         if kickoff and re.fullmatch(r"\[Containments\]\[\d+\]\[Applets\]\[\d+\]", header):
             if kv.get("plugin") == "org.kde.plasma.kickoff":
                 gen = header + "[Configuration][General]"

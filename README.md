@@ -8,7 +8,7 @@ A minimal, macOS-inspired NixOS desktop flake built on KDE Plasma 6.
 
 dvilOS runs on any x86_64 PC or laptop with UEFI, and comes tuned out of the box for Intel MacBooks without a T2 chip (Broadcom Wi-Fi/Bluetooth, trackpad gestures, and macOS-style shortcuts).
 
-![dvilOS desktop with Fuzzel launcher](docs/desktop-spotlight.png)
+![dvilOS 0.2.1 desktop with dvilOS Store](docs/desktop-spotlight.png)
 
 ## Design & Highlights
 
@@ -118,7 +118,7 @@ nix build .#nixosConfigurations.dvilOS-iso.config.system.build.isoImage
 
 ## Desktop Controls
 
-- Mouse and touchpad pointer speed defaults to `0.5`, with inverted (natural) scrolling disabled. These defaults are applied once; later changes in System Settings are preserved.
+- Mouse and touchpad pointer speed defaults to `0.6`, with inverted (natural) scrolling disabled. The top-bar clock hides the date by default. These defaults are applied once; later changes in System Settings are preserved.
 - `Cmd+D` is available to applications and no longer shows the desktop.
 - On Apple keyboards, **F3** opens Overview and **F4** opens Fuzzel.
 
