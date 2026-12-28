@@ -592,6 +592,9 @@ in
         slidingpopupsEnabled = true;
         overviewEnabled = true;
       };
+      # Alt+Tab / Cmd+Tab lists windows from all virtual desktops.
+      kwinrc.TabBox.DesktopMode = 0;
+
       # Reveal the auto-hidden dock as soon as the pointer reaches the edge.
       # KWin reads these keys from [Windows] (legacy location).
       kwinrc.Windows = {

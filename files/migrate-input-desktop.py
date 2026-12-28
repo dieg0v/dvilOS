@@ -21,6 +21,7 @@ STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") /
 MARKER = STATE / "migrated-input-desktop-v1"
 DEVICES = STATE / "pointer-defaults-v1.json"
 SPEED_MARKER = STATE / "migrated-pointer-speed-v2"
+TABBOX_MARKER = STATE / "migrated-tabbox-all-desktops-v1"
 POINTER_SPEED = "0.6"
 
 BUSCTL = os.environ.get("DVILOS_BUSCTL") or shutil.which("busctl") or "busctl"
@@ -226,6 +227,17 @@ def migrate_once():
     MARKER.write_text("migrated\n", encoding="utf-8")
 
 
+def migrate_tabbox():
+    # Alt+Tab / Cmd+Tab should include windows from all virtual desktops.
+    if TABBOX_MARKER.exists():
+        return
+    if read("kwinrc", ["TabBox"], "DesktopMode", "") != "0":
+        write("kwinrc", ["TabBox"], "DesktopMode", "0")
+        if has_owner("org.kde.KWin"):
+            dbus("org.kde.KWin", "/KWin", "org.kde.KWin", "reconfigure", check=False)
+    TABBOX_MARKER.write_text("migrated\n", encoding="utf-8")
+
+
 def updated_speed(current):
     """Replace the previous default or an unset speed, preserving custom speeds."""
     if current is None or str(current).strip() == "":
@@ -349,6 +361,7 @@ def apply():
     with locked():
         migrate_once()
         migrate_pointer_speed()
+        migrate_tabbox()
         return apply_devices()
 
 
