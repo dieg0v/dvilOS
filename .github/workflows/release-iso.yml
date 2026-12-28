@@ -17,7 +17,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: release-iso-${ github.ref }
+  group: release-iso-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -39,7 +39,7 @@ jobs:
       - name: Select release tag
         id: release
         env:
-          INPUT_TAG: ${ inputs.tag }
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           TAG=""
@@ -76,9 +76,6 @@ jobs:
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@main
 
-      - name: Enable Nix cache
-        uses: DeterminateSystems/magic-nix-cache-action@main
-
       - name: Build Live ISO
         run: |
           nix build .#nixosConfigurations.dvilOS-iso.config.system.build.isoImage --print-build-logs
@@ -114,7 +111,7 @@ jobs:
 
       - name: Publish ISO to GitHub Release
         env:
-          GH_TOKEN: ${ github.token }
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -158,7 +155,7 @@ jobs:
 
       - name: Keep ISO assets for the three newest releases
         env:
-          GH_TOKEN: ${ github.token }
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --slurp > /tmp/releases.json
