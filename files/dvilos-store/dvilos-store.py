@@ -19,15 +19,17 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from PyQt6.QtCore import QLocale, QProcess, QSize, Qt, QThread, pyqtSignal
+from PyQt6.QtCore import QLocale, QProcess, QRect, QSize, Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QFont, QIcon
 from PyQt6.QtWidgets import (
     QApplication,
     QButtonGroup,
     QDialog,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QLineEdit,
     QMainWindow,
     QMessageBox,
@@ -35,6 +37,8 @@ from PyQt6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
+    QSpacerItem,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -632,13 +636,80 @@ class LogDialog(QDialog):
             bar.setValue(bar.maximum())
 
 
+class CategoryFlowLayout(QLayout):
+    """Keep category filters on one line when possible and wrap them in narrow windows."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._items = []
+        self.setContentsMargins(0, 0, 0, 0)
+        self.setSpacing(8)
+
+    def addItem(self, item) -> None:
+        self._items.append(item)
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemAt(self, index: int):
+        return self._items[index] if 0 <= index < len(self._items) else None
+
+    def takeAt(self, index: int):
+        return self._items.pop(index) if 0 <= index < len(self._items) else None
+
+    def expandingDirections(self):
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self) -> bool:
+        return True
+
+    def heightForWidth(self, width: int) -> int:
+        return self._arrange(QRect(0, 0, width, 0), False)
+
+    def setGeometry(self, rect: QRect) -> None:
+        super().setGeometry(rect)
+        self._arrange(rect, True)
+
+    def sizeHint(self) -> QSize:
+        items = [item for item in self._items if item.widget() is not None]
+        width = sum(item.sizeHint().width() for item in items)
+        width += self.spacing() * max(0, len(items) - 1)
+        height = max((item.sizeHint().height() for item in items), default=0)
+        return QSize(width, height)
+
+    def minimumSize(self) -> QSize:
+        size = QSize(0, 0)
+        for item in self._items:
+            if item.widget() is not None:
+                size = size.expandedTo(item.minimumSize())
+        return size
+
+    def _arrange(self, rect: QRect, apply: bool) -> int:
+        x, y = rect.x(), rect.y()
+        line_height = 0
+        for item in self._items:
+            widget = item.widget()
+            if widget is None or widget.isHidden():
+                continue
+            hint = item.sizeHint()
+            if x > rect.x() and x + hint.width() > rect.x() + rect.width():
+                x = rect.x()
+                y += line_height + self.spacing()
+                line_height = 0
+            if apply:
+                item.setGeometry(QRect(x, y, hint.width(), hint.height()))
+            x += hint.width() + self.spacing()
+            line_height = max(line_height, hint.height())
+        return y + line_height - rect.y()
+
+
 class StoreWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle(tr("dvilOS Store"))
         self.setWindowIcon(resolve_icon("system-software-install"))
-        self.resize(980, 680)
-        self.setMinimumSize(760, 520)
+        self.resize(1060, 720)
+        self.setMinimumSize(640, 520)
 
         self.live_mode = is_live_mode()
         self.catalog_apps: list[dict[str, Any]] = []
@@ -675,9 +746,19 @@ class StoreWindow(QMainWindow):
 
         header = QFrame()
         header.setObjectName("headerBar")
-        hl = QHBoxLayout(header)
-        hl.setContentsMargins(20, 14, 20, 14)
+        header_outer = QVBoxLayout(header)
+        header_outer.setContentsMargins(20, 14, 20, 14)
+        header_outer.setSpacing(10)
+        hl = QHBoxLayout()
+        hl.setContentsMargins(0, 0, 0, 0)
         hl.setSpacing(12)
+        header_outer.addLayout(hl)
+        self.header_layout = hl
+        self.header_compact_layout = QHBoxLayout()
+        self.header_compact_layout.setContentsMargins(0, 0, 0, 0)
+        self.header_compact_layout.setSpacing(12)
+        header_outer.addLayout(self.header_compact_layout)
+        self._header_compact = False
 
         icon_lbl = QLabel()
         icon_lbl.setPixmap(resolve_icon("system-software-install").pixmap(QSize(28, 28)))
@@ -723,6 +804,9 @@ class StoreWindow(QMainWindow):
         self.refresh_btn.setObjectName("secondaryBtn")
         self.refresh_btn.clicked.connect(lambda: self.refresh_catalog(silent=False))
         hl.addWidget(self.refresh_btn)
+        self.header_icon = icon_lbl
+        self.header_title = title
+        self.header_seg = seg
 
         main.addWidget(header)
 
@@ -747,18 +831,27 @@ class StoreWindow(QMainWindow):
         p0l.setSpacing(12)
 
         self.cat_bar_widget = QWidget()
-        self.cat_bar_layout = QHBoxLayout(self.cat_bar_widget)
+        self.cat_bar_layout = CategoryFlowLayout(self.cat_bar_widget)
+        cat_policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        cat_policy.setHeightForWidth(True)
+        self.cat_bar_widget.setSizePolicy(cat_policy)
         self.cat_bar_layout.setContentsMargins(0, 0, 0, 0)
         self.cat_bar_layout.setSpacing(8)
         p0l.addWidget(self.cat_bar_widget)
 
         self.catalog_scroll = QScrollArea()
+        self.catalog_scroll.setObjectName("catalogScroll")
         self.catalog_scroll.setWidgetResizable(True)
         self.catalog_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.catalog_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.catalog_container = QWidget()
-        self.catalog_list_layout = QVBoxLayout(self.catalog_container)
-        self.catalog_list_layout.setContentsMargins(0, 0, 6, 0)
-        self.catalog_list_layout.setSpacing(10)
+        self.catalog_container.setObjectName("catalogCanvas")
+        self.catalog_container.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.catalog_list_layout = QGridLayout(self.catalog_container)
+        self.catalog_list_layout.setContentsMargins(16, 16, 16, 16)
+        self.catalog_list_layout.setHorizontalSpacing(14)
+        self.catalog_list_layout.setVerticalSpacing(14)
+        self._catalog_cols = 4
         self.catalog_scroll.setWidget(self.catalog_container)
         p0l.addWidget(self.catalog_scroll, 1)
         self.stack.addWidget(p0)
@@ -897,6 +990,67 @@ class StoreWindow(QMainWindow):
                 border-radius: 10px;
                 background: palette(base);
             }
+            #catalogScroll, #catalogCanvas {
+                background: #f5f5f7;
+                border: none;
+            }
+            #catalogCard {
+                background: #ffffff;
+                border: 1px solid rgba(0, 0, 0, 0.09);
+                border-radius: 12px;
+            }
+            #catalogCard:hover {
+                border-color: rgba(0, 122, 255, 0.45);
+                background: #ffffff;
+            }
+            #catalogCard QLabel {
+                background: transparent;
+                border: none;
+            }
+            #catalogCard #appName {
+                font-size: 14px;
+                font-weight: 700;
+                color: #1d1d1f;
+            }
+            #catalogCard #mutedText {
+                font-size: 12px;
+                color: #6e6e73;
+            }
+            #catalogCard #catTag {
+                font-size: 11px;
+                padding: 2px 8px;
+                border-radius: 8px;
+                background: #f0f0f3;
+                border: none;
+                color: #636366;
+            }
+            #catalogCard QPushButton {
+                padding: 0px 6px;
+                min-height: 30px;
+                max-height: 30px;
+            }
+            #catalogCard #primaryBtn {
+                border: 1px solid #007AFF;
+            }
+            #catalogCard #primaryBtn:hover {
+                border-color: #0066d6;
+            }
+            #catalogCard #primaryBtn:disabled {
+                border-color: palette(mid);
+            }
+            #catalogCard #secondaryBtn {
+                background: #f2f2f5;
+                border: 1px solid rgba(0, 0, 0, 0.08);
+                color: #1d1d1f;
+                font-weight: 500;
+            }
+            #catalogCard #secondaryBtn:hover {
+                background: #e8e8ed;
+            }
+            #catalogCard #secondaryBtn:disabled {
+                background: #f5f5f7;
+                color: #8e8e93;
+            }
             #appName {
                 font-size: 14px;
                 font-weight: 600;
@@ -977,6 +1131,9 @@ class StoreWindow(QMainWindow):
     def _on_tab_changed(self, idx: int) -> None:
         self.stack.setCurrentIndex(idx)
         self.search_input.setVisible(idx in (0, 1))
+        self._sync_header()
+        if idx == 0:
+            QTimer.singleShot(0, self._sync_catalog_columns)
 
     def _load_initial_catalog(self) -> None:
         paths = [CACHE_FILE, fallback_catalog_path()]
@@ -1390,7 +1547,7 @@ class StoreWindow(QMainWindow):
                 tr("Could not start trial of {label} ({err}).", label=label, err=proc.errorString()),
             )
 
-    def _clear_layout(self, layout: QVBoxLayout | QHBoxLayout) -> None:
+    def _clear_layout(self, layout: QLayout) -> None:
         while layout.count():
             item = layout.takeAt(0)
             w = item.widget()
@@ -1416,12 +1573,211 @@ class StoreWindow(QMainWindow):
             btn.setChecked(c == self.selected_category)
             btn.clicked.connect(lambda _chk, cat=c: self._select_category(cat))
             self.cat_bar_layout.addWidget(btn)
-        self.cat_bar_layout.addStretch(1)
 
     def _select_category(self, category: str | None) -> None:
         self.selected_category = category
         self._render_categories()
         self._render_catalog_list()
+
+    def _make_actions(
+        self,
+        *,
+        name: str,
+        installed: bool,
+        job: StoreJob | None,
+        try_attr: str | None,
+        on_toggle,
+    ) -> QHBoxLayout:
+        actions = QHBoxLayout()
+        actions.setSpacing(8)
+
+        if try_attr and not installed and job is None:
+            try_btn = QPushButton(tr("Try"))
+            try_btn.setObjectName("secondaryBtn")
+            try_btn.setToolTip(tr("Try without installing (nix run nixpkgs#{try_attr})", try_attr=try_attr))
+            if try_attr in self.active_trials:
+                try_btn.setText(tr("Opening…"))
+                try_btn.setEnabled(False)
+                try_btn.setToolTip(tr("Downloading or running {name}…", name=name))
+            else:
+                try_btn.setEnabled(True)
+            try_btn.clicked.connect(lambda _=False, a=try_attr, n=name: self._try_package(a, n))
+            actions.addWidget(try_btn)
+
+        if job is not None:
+            if job is self.active_job:
+                text = tr("Installing…") if job.action == "install" else tr("Removing…")
+            else:
+                text = tr("Queued…")
+            act_btn = QPushButton(text)
+            act_btn.setObjectName("secondaryBtn")
+            act_btn.setEnabled(False)
+        elif installed:
+            act_btn = QPushButton(tr("Remove"))
+            act_btn.setObjectName("dangerBtn")
+        else:
+            act_btn = QPushButton(tr("Install"))
+            act_btn.setObjectName("primaryBtn")
+
+        if self.live_mode:
+            act_btn.setEnabled(False)
+            act_btn.setToolTip(tr("Not available in Live Mode. Install dvilOS to install applications."))
+        elif not installed and job is None and try_attr and try_attr in self.active_trials:
+            act_btn.setEnabled(False)
+            act_btn.setToolTip(tr("Close the active trial before installing."))
+        act_btn.clicked.connect(on_toggle)
+        actions.addWidget(act_btn)
+
+        return actions
+
+    def _make_catalog_card(
+        self,
+        *,
+        name: str,
+        description: str,
+        icon_name: str | None,
+        category: str | None,
+        installed: bool,
+        job: StoreJob | None,
+        try_attr: str | None,
+        on_toggle,
+    ) -> QFrame:
+        card = QFrame()
+        card.setObjectName("catalogCard")
+        card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        vl = QVBoxLayout(card)
+        vl.setContentsMargins(16, 16, 16, 16)
+        vl.setSpacing(0)
+
+        top = QHBoxLayout()
+        top.setSpacing(8)
+        ico = QLabel()
+        ico.setObjectName("catalogIcon")
+        ico.setPixmap(resolve_icon(icon_name).pixmap(QSize(48, 48)))
+        ico.setFixedSize(48, 48)
+        ico.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        top.addWidget(ico, 0, Qt.AlignmentFlag.AlignVCenter)
+        top.addStretch(1)
+
+        badge = None
+        if job is not None:
+            if job is self.active_job:
+                if job.action == "install":
+                    badge = QLabel(tr("Installing…"))
+                    badge.setObjectName("badgePendingAdd")
+                else:
+                    badge = QLabel(tr("Removing…"))
+                    badge.setObjectName("badgePendingRemove")
+            else:
+                badge = QLabel(tr("Queued…"))
+                badge.setObjectName("badgePendingAdd")
+        elif installed:
+            badge = QLabel(tr("Installed"))
+            badge.setObjectName("badgeInstalled")
+        if badge is not None:
+            top.addWidget(badge, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
+        vl.addLayout(top)
+        vl.addSpacing(12)
+
+        name_lbl = QLabel(name)
+        name_lbl.setObjectName("appName")
+        name_lbl.setWordWrap(True)
+        name_lbl.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        vl.addWidget(name_lbl)
+
+        if category:
+            vl.addSpacing(6)
+            cat_row = QHBoxLayout()
+            cat_row.setContentsMargins(0, 0, 0, 0)
+            cat_lbl = QLabel(category)
+            cat_lbl.setObjectName("catTag")
+            cat_lbl.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+            cat_row.addWidget(cat_lbl)
+            cat_row.addStretch(1)
+            vl.addLayout(cat_row)
+
+        vl.addSpacing(10)
+        desc_lbl = QLabel(description)
+        desc_lbl.setObjectName("mutedText")
+        desc_lbl.setWordWrap(True)
+        desc_lbl.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        vl.addWidget(desc_lbl)
+
+        vl.addSpacing(16)
+        vl.addStretch(1)
+
+        actions = self._make_actions(
+            name=name,
+            installed=installed,
+            job=job,
+            try_attr=try_attr,
+            on_toggle=on_toggle,
+        )
+        for i in range(actions.count()):
+            btn = actions.itemAt(i).widget()
+            if btn is not None:
+                btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+                actions.setStretch(i, 1)
+        vl.addLayout(actions)
+        return card
+
+    def _compute_catalog_columns(self) -> int:
+        if self.isVisible():
+            width = self.catalog_scroll.viewport().width()
+        else:
+            width = self.width() - 40
+        if width >= 900:
+            return 4
+        if width >= 660:
+            return 3
+        if width >= 440:
+            return 2
+        return 1
+
+    def _sync_catalog_columns(self) -> None:
+        if self._closing or not hasattr(self, "catalog_scroll"):
+            return
+        if self._compute_catalog_columns() != self._catalog_cols:
+            bar = self.catalog_scroll.verticalScrollBar()
+            value = bar.value()
+            self._render_catalog_list()
+            bar.setValue(value)
+
+    def _sync_header(self) -> None:
+        if not hasattr(self, "header_seg"):
+            return
+        widgets = [self.header_icon, self.header_title, self.header_seg, self.refresh_btn]
+        if not self.search_input.isHidden():
+            widgets.append(self.search_input)
+        required = 40 + 8 + 12 * (len(widgets) - 1)
+        for widget in widgets:
+            if widget is self.search_input:
+                required += widget.minimumWidth()
+            else:
+                required += max(widget.minimumSizeHint().width(), widget.sizeHint().width())
+        compact = self.width() < required
+        if compact == self._header_compact:
+            return
+        self._header_compact = compact
+        if compact:
+            self.header_layout.removeWidget(self.header_seg)
+            self.header_compact_layout.addWidget(self.header_seg, 0, Qt.AlignmentFlag.AlignLeft)
+        else:
+            self.header_compact_layout.removeWidget(self.header_seg)
+            self.header_layout.insertWidget(3, self.header_seg)
+        self.header_seg.show()
+        self.header_layout.invalidate()
+        self.header_compact_layout.invalidate()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if hasattr(self, "catalog_scroll") and not self._closing:
+            self._sync_header()
+            QTimer.singleShot(0, self._sync_catalog_columns)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        QTimer.singleShot(0, self._sync_catalog_columns)
 
     def _make_card(
         self,
@@ -1475,51 +1831,26 @@ class StoreWindow(QMainWindow):
         mid.addWidget(desc_lbl)
         hl.addLayout(mid, 1)
 
-        actions = QHBoxLayout()
-        actions.setSpacing(8)
-
-        if try_attr and not installed and job is None:
-            try_btn = QPushButton(tr("Try"))
-            try_btn.setObjectName("secondaryBtn")
-            try_btn.setToolTip(tr("Try without installing (nix run nixpkgs#{try_attr})", try_attr=try_attr))
-            if try_attr in self.active_trials:
-                try_btn.setText(tr("Opening…"))
-                try_btn.setEnabled(False)
-                try_btn.setToolTip(tr("Downloading or running {name}…", name=name))
-            else:
-                try_btn.setEnabled(True)
-            try_btn.clicked.connect(lambda _=False, a=try_attr, n=name: self._try_package(a, n))
-            actions.addWidget(try_btn)
-
-        if job is not None:
-            if job is self.active_job:
-                text = tr("Installing…") if job.action == "install" else tr("Removing…")
-            else:
-                text = tr("Queued…")
-            act_btn = QPushButton(text)
-            act_btn.setObjectName("secondaryBtn")
-            act_btn.setEnabled(False)
-        elif installed:
-            act_btn = QPushButton(tr("Remove"))
-            act_btn.setObjectName("dangerBtn")
-        else:
-            act_btn = QPushButton(tr("Install"))
-            act_btn.setObjectName("primaryBtn")
-
-        if self.live_mode:
-            act_btn.setEnabled(False)
-            act_btn.setToolTip(tr("Not available in Live Mode. Install dvilOS to install applications."))
-        elif not installed and job is None and try_attr and try_attr in self.active_trials:
-            act_btn.setEnabled(False)
-            act_btn.setToolTip(tr("Close the active trial before installing."))
-        act_btn.clicked.connect(on_toggle)
-        actions.addWidget(act_btn)
-
+        actions = self._make_actions(
+            name=name,
+            installed=installed,
+            job=job,
+            try_attr=try_attr,
+            on_toggle=on_toggle,
+        )
         hl.addLayout(actions)
         return card
 
     def _render_catalog_list(self) -> None:
-        self._clear_layout(self.catalog_list_layout)
+        grid = self.catalog_list_layout
+        self._clear_layout(grid)
+        for row in range(grid.rowCount()):
+            grid.setRowStretch(row, 0)
+        cols = self._compute_catalog_columns()
+        self._catalog_cols = cols
+        for col in range(max(4, grid.columnCount())):
+            grid.setColumnStretch(col, 1 if col < cols else 0)
+            grid.setColumnMinimumWidth(col, 0)
         q = self.search_input.text().strip().lower()
         shown = 0
         for app in self.catalog_apps:
@@ -1532,7 +1863,7 @@ class StoreWindow(QMainWindow):
             haystack = f"{name} {description} {category_label} {cat} {app.get('id', '')}".lower()
             if q and q not in haystack:
                 continue
-            card = self._make_card(
+            card = self._make_catalog_card(
                 name=name,
                 description=description,
                 icon_name=app.get("icon"),
@@ -1542,15 +1873,27 @@ class StoreWindow(QMainWindow):
                 try_attr=app.get("tryAttr"),
                 on_toggle=lambda _=False, a=app: self._toggle_catalog_app(a),
             )
-            self.catalog_list_layout.addWidget(card)
+            grid.addWidget(card, shown // cols, shown % cols)
             shown += 1
 
         if shown == 0:
             empty = QLabel(tr("No applications found matching this filter."))
             empty.setObjectName("mutedText")
             empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.catalog_list_layout.addWidget(empty)
-        self.catalog_list_layout.addStretch(1)
+            grid.addWidget(empty, 0, 0, 1, cols)
+
+        # Reserve every column so partial and filtered rows keep the same card width.
+        rows = max(1, (shown + cols - 1) // cols)
+        for col in range(cols):
+            grid.addItem(
+                QSpacerItem(0, 0, QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed),
+                0, col,
+            )
+        grid.addItem(
+            QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding),
+            rows, 0, 1, cols,
+        )
+        grid.setRowStretch(rows, 1)
 
     def _render_installed_list(self) -> None:
         self._clear_layout(self.installed_list_layout)
