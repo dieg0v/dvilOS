@@ -17,12 +17,21 @@ in
   # Bootloader (UEFI)
   boot.loader.systemd-boot.enable = true;
   boot.loader.systemd-boot.configurationLimit = 5;
+  # Keep installed boot entries focused on dvilOS and its version.
+  boot.loader.systemd-boot.extraInstallCommands = lib.mkIf config.boot.loader.systemd-boot.enable ''
+    for entry in "${config.boot.loader.efi.efiSysMountPoint}"/loader/entries/nixos-*.conf; do
+      if [ -f "$entry" ]; then
+        ${pkgs.gnused}/bin/sed -i -E '/^title dvilOS /s/\(Generation ([0-9]+) dvilOS [A-Za-z]+ /\(Generation \1, dvilOS /' "$entry"
+      fi
+    done
+  '';
   boot.loader.efi.canTouchEfiVariables = true;
 
   # dvilOS identity. Keep the underlying NixOS release untouched because
   # system.nixos.release and codeName are read-only.
   system.nixos = {
     distroName = "dvilOS";
+    label = dvilosVersion;
     distroId = "dvilos";
     vendorName = "dvilOS";
     vendorId = "dvilos";

@@ -52,6 +52,19 @@ StartupWMClass=org.dvilos.store
 DESKTOP
     chmod 0755 $out/share/applications/org.dvilos.store.desktop
   '';
+  dvilosGrubTheme = pkgs.runCommand "dvilos-grub-theme" {
+    nativeBuildInputs = [ pkgs.buildPackages.grub2_efi ];
+  } ''
+    mkdir -p $out
+    cp -r ${../files/boot/grub-theme}/. $out/
+    chmod -R u+w $out
+    cp ${../files/boot/dvilos-grub-splash.png} $out/dvilos-grub-splash.png
+    for size in 16 20; do
+      grub-mkfont -s $size -o $out/dejavu-$size.pf2 \
+        ${pkgs.dejavu_fonts.minimal}/share/fonts/truetype/DejaVuSans.ttf
+    done
+  '';
+
 in
 {
   imports = [
@@ -65,7 +78,38 @@ in
     makeEfiBootable = true;
     makeUsbBootable = true;
     squashfsCompression = "zstd -Xcompression-level 15";
-    volumeID = "DVILOS_LIVE";
+    # The installer uses this label to protect the Live USB from being erased.
+    volumeID = lib.mkForce "DVILOS_LIVE";
+    prependToMenuLabel = lib.mkForce "";
+    appendToMenuLabel = lib.mkForce " Live";
+    efiSplashImage = ../files/boot/dvilos-grub-splash.png;
+    splashImage = ../files/boot/dvilos-syslinux-splash.png;
+    # Replace the default NixOS theme, which would otherwise hide our splash.
+    grubTheme = lib.mkForce dvilosGrubTheme;
+    syslinuxTheme = lib.mkForce ''
+      MENU TITLE ${config.system.nixos.distroName}
+      MENU RESOLUTION 800 600
+      MENU CLEAR
+      MENU ROWS 6
+      MENU CMDLINEROW -4
+      MENU TIMEOUTROW -3
+      MENU TABMSGROW  -2
+      MENU HELPMSGROW -1
+      MENU HELPMSGENDROW -1
+      MENU MARGIN 0
+
+      #                                FG:AARRGGBB  BG:AARRGGBB   shadow
+      MENU COLOR BORDER       30;44      #00000000    #00000000   none
+      MENU COLOR SCREEN       37;40      #FFFFFFFF    #0045596E   none
+      MENU COLOR TABMSG       37;40      #FFFFFFFF    #00000000   none
+      MENU COLOR TIMEOUT      1;37;40    #FFFFFFFF    #00000000   none
+      MENU COLOR TIMEOUT_MSG  37;40      #FFFFFFFF    #00000000   none
+      MENU COLOR CMDMARK      1;37;40    #FFFFFFFF    #00000000   none
+      MENU COLOR CMDLINE      37;40      #FFFFFFFF    #00000000   none
+      MENU COLOR TITLE        1;37;44    #00000000    #00000000   none
+      MENU COLOR UNSEL        37;44      #FFFFFFFF    #00000000   none
+      MENU COLOR SEL          7;37;40    #FFFFFFFF    #FF2E3E50   none
+    '';
   };
 
   image.fileName = "dvilOS-${dvilosVersion}-x86_64.iso";
