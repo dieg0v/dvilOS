@@ -18,12 +18,18 @@ dvilOS runs on any x86_64 PC or laptop with UEFI, and comes tuned out of the box
 - **Custom retro cursor**: `dvilOS-cursors` inherits WhiteSur cursors and replaces busy/loading cursors (`wait`, `progress`, `left_ptr_watch`, etc.) with a pixel-art rotating hourglass; Plasma's bouncing launch icon is disabled.
 - **Default workspace**: Ghostty as the default terminal, Dolphin configured for Miller columns with hidden files shown, and a declarative `~/Data` directory with a shortcut on `~/Desktop/Data`.
 
-## Installed Applications
+## Applications
 
-Fresh installations include the minimal dvilOS desktop, **dvilOS Store**, Ghostty, Dolphin, Fuzzel, Crystal Dock, Wi-Fi/Bluetooth, the updater, and basic command-line tools (the Live ISO also includes Firefox). All additional applications — including Firefox — can be installed, removed, or tried on the fly (`nix run`) from **dvilOS Store**, backed by the curated catalog in [`dieg0v/dvilOS-store`](https://github.com/dieg0v/dvilOS-store) plus advanced Nixpkgs search.
+### Included in the base system
+
+Fresh installations include only the minimal dvilOS desktop and core tools: **dvilOS Store**, **Ghostty** (default terminal), **Dolphin**, **Fuzzel**, **Crystal Dock**, Wi-Fi and Bluetooth support, the system updater, and basic CLI tools (`git`, `vim`, `curl`, `wget`, `htop`, `tmux`, `tree`). The Live ISO also preinstalls **Firefox** and the `Instalar dvilOS` launcher.
+
+### Available in dvilOS Store
+
+All additional applications — including Firefox on fresh installations — are optional and can be installed, removed, or tried on the fly (`nix run`) from **dvilOS Store**, backed by the curated catalog in [`dieg0v/dvilOS-store`](https://github.com/dieg0v/dvilOS-store) plus advanced Nixpkgs search:
 
 - **Browsers**: Firefox (with AutoFirma & FNMT policies), Google Chrome
-- **Development**: Cursor, Zed, Ghostty, Docker + Docker Compose, lazydocker, Gitnuro, FileZilla, Beekeeper Studio, Postman, Grok Bot (`pkgs/grok-bot.nix`)
+- **Development**: Visual Studio Code, Cursor, Zed, Docker + Docker Compose, lazydocker, Gitnuro, FileZilla, Beekeeper Studio, Postman, Grok Bot (`pkgs/grok-bot.nix`)
 - **Communication & Calendar**: Thunderbird, Telegram
 - **Office & Utilities**: LibreOffice (Qt6 + `es_ES` dictionary), Okular, Gwenview, Kate, KCalc, Ark, AutoFirma, Configurador FNMT
 - **Downloads**: Motrix
