@@ -19,6 +19,42 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+UI_TRANSLATIONS: dict[str, dict[str, str]] = {
+    "Unsupported Nix type: {detail}": {"en": "Unsupported Nix type: {detail}", "es": "Tipo Nix no soportado: {detail}"},
+    "Configuration updated in {local_path}.": {"en": "Configuration updated in {local_path}.", "es": "Configuración actualizada en {local_path}."},
+    "Running nixos-rebuild switch --impure --flake {flake}...": {"en": "Running nixos-rebuild switch --impure --flake {flake}...", "es": "Ejecutando nixos-rebuild switch --impure --flake {flake}..."},
+    "\nChanges applied successfully!": {"en": "\nChanges applied successfully!", "es": "\n¡Cambios aplicados correctamente!"},
+    "Error evaluating Nix: {detail}": {"en": "Error evaluating Nix: {detail}", "es": "Error al evaluar Nix: {detail}"},
+    "Error: {local_path} does not exist. Are you in Live Mode?": {"en": "Error: {local_path} does not exist. Are you in Live Mode?", "es": "Error: no existe {local_path}. ¿Estás en modo Live?"},
+    "Error: changes file {plan_path} not found.": {"en": "Error: changes file {plan_path} not found.", "es": "Error: no se encontró el archivo de cambios {plan_path}."},
+    "--dry-run mode: syntax validated successfully without rebuilding the system.": {"en": "--dry-run mode: syntax validated successfully without rebuilding the system.", "es": "Modo --dry-run: sintaxis validada correctamente sin reconstruir el sistema."},
+    "\nError applying changes. Restoring previous /etc/dvilos/local.nix...": {"en": "\nError applying changes. Restoring previous /etc/dvilos/local.nix...", "es": "\nError al aplicar los cambios. Restaurando /etc/dvilos/local.nix anterior..."},
+    "/etc/dvilos/local.nix was restored successfully.": {"en": "/etc/dvilos/local.nix was restored successfully.", "es": "Se ha restaurado /etc/dvilos/local.nix correctamente."},
+    "Unknown catalog module: {m}": {"en": "Unknown catalog module: {m}", "es": "Módulo desconocido en el catálogo: {m}"},
+    "Invalid Nixpkgs package name: {p}": {"en": "Invalid Nixpkgs package name: {p}", "es": "Nombre de paquete Nixpkgs no válido: {p}"},
+    "local.nix must return a Nix attribute set.": {"en": "local.nix must return a Nix attribute set.", "es": "local.nix debe devolver un conjunto de atributos Nix."},
+    "Error preparing configuration: {exc}": {"en": "Error preparing configuration: {exc}", "es": "Error preparando la configuración: {exc}"},
+    "Syntax error in the new local.nix: {detail}": {"en": "Syntax error in the new local.nix: {detail}", "es": "Error de sintaxis en el nuevo local.nix: {detail}"},
+    "Error writing temporary local.nix: {exc}": {"en": "Error writing temporary local.nix: {exc}", "es": "Error escribiendo local.nix temporal: {exc}"},
+}
+_locale_override: str | None = None
+
+
+def tr(text: str, **kwargs: Any) -> str:
+    locale = _locale_override or ""
+    if not locale:
+        for key in ("LC_ALL", "LC_MESSAGES", "LANG"):
+            locale = os.environ.get(key, "").strip()
+            if locale:
+                break
+    locale = locale.split("@", 1)[0].split(".", 1)[0].replace("-", "_")
+    parts = locale.split("_")
+    locale = "_".join([parts[0].lower()] + [part.upper() for part in parts[1:]])
+    values = UI_TRANSLATIONS.get(text, {"en": text})
+    translated = values.get(locale) or values.get(locale.split("_")[0]) or values.get("en") or next(iter(values.values()), text)
+    return translated.format(**kwargs) if kwargs else translated
+
+
 ATTR_RE = re.compile(r"^[A-Za-z0-9_+'-]+(\.[A-Za-z0-9_+'-]+)*$")
 CANONICAL_ORDER = [
     "hostname",
@@ -41,7 +77,7 @@ def run_nix_json(expr: str) -> Any:
         text=True,
     )
     if proc.returncode != 0:
-        raise RuntimeError(f"Error al evaluar Nix: {proc.stderr.strip()}")
+        raise RuntimeError(tr("Error evaluating Nix: {detail}", detail=proc.stderr.strip()))
     return json.loads(proc.stdout)
 
 
@@ -101,7 +137,7 @@ def format_nix(val: Any, indent: int = 0) -> str:
             lines.append(f"{next_pad}{nix_key(k)} = {format_nix(val[k], indent + 2)};")
         body = "\n".join(lines)
         return f"{{\n{body}\n{pad}}}"
-    raise TypeError(f"Tipo Nix no soportado: {type(val).__name__}")
+    raise TypeError(tr("Unsupported Nix type: {detail}", detail=type(val).__name__))
 
 
 def dedupe_preserve(items: list[str]) -> list[str]:
@@ -127,10 +163,10 @@ def compute_updated_local(
     valid_modules = set(all_module_ids)
     for m in add_modules:
         if valid_modules and m not in valid_modules:
-            raise ValueError(f"Módulo desconocido en el catálogo: {m}")
+            raise ValueError(tr("Unknown catalog module: {m}", m=m))
     for p in add_packages:
         if not ATTR_RE.match(p):
-            raise ValueError(f"Nombre de paquete Nixpkgs no válido: {p}")
+            raise ValueError(tr("Invalid Nixpkgs package name: {p}", p=p))
 
     # Materialize current effective selectedApps if it was omitted
     if "selectedApps" in current and isinstance(current["selectedApps"], list):
@@ -191,22 +227,26 @@ def main() -> int:
     plan_path = Path(args.plan)
 
     if not local_path.exists():
-        print(f"Error: no existe {local_path}. ¿Estás en modo Live?", file=sys.stderr, flush=True)
+        print(tr("Error: {local_path} does not exist. Are you in Live Mode?", local_path=local_path), file=sys.stderr, flush=True)
         return 1
     if not plan_path.exists():
-        print(f"Error: no se encontró el archivo de cambios {plan_path}.", file=sys.stderr, flush=True)
+        print(tr("Error: changes file {plan_path} not found.", plan_path=plan_path), file=sys.stderr, flush=True)
         return 1
 
     try:
         plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        global _locale_override
+        if isinstance(plan, dict) and isinstance(plan.get("locale"), str):
+            # Display language only; does not affect package selection or validation.
+            _locale_override = plan["locale"]
         current = run_nix_json(f"import {local_path}")
         if not isinstance(current, dict):
-            raise ValueError("local.nix debe devolver un conjunto de atributos Nix.")
+            raise ValueError(tr("local.nix must return a Nix attribute set."))
         all_module_ids = load_catalog_module_ids(catalog_path)
         updated = compute_updated_local(current, all_module_ids, plan)
         rendered = format_nix(updated) + "\n"
     except Exception as exc:
-        print(f"Error preparando la configuración: {exc}", file=sys.stderr, flush=True)
+        print(tr("Error preparing configuration: {exc}", exc=exc), file=sys.stderr, flush=True)
         return 1
 
     tmp_fd, tmp_name = tempfile.mkstemp(prefix=".local.nix.", dir=str(local_path.parent))
@@ -222,25 +262,25 @@ def main() -> int:
             text=True,
         )
         if parse.returncode != 0:
-            print(f"Error de sintaxis en el nuevo local.nix: {parse.stderr.strip()}", file=sys.stderr, flush=True)
+            print(tr("Syntax error in the new local.nix: {detail}", detail=parse.stderr.strip()), file=sys.stderr, flush=True)
             tmp_path.unlink(missing_ok=True)
             return 1
     except Exception as exc:
         tmp_path.unlink(missing_ok=True)
-        print(f"Error escribiendo local.nix temporal: {exc}", file=sys.stderr, flush=True)
+        print(tr("Error writing temporary local.nix: {exc}", exc=exc), file=sys.stderr, flush=True)
         return 1
 
     backup_path = local_path.with_suffix(".nix.bak")
     shutil.copy2(local_path, backup_path)
     os.replace(tmp_path, local_path)
-    print(f"Configuración actualizada en {local_path}.", flush=True)
+    print(tr("Configuration updated in {local_path}.", local_path=local_path), flush=True)
 
     if args.dry_run:
         backup_path.unlink(missing_ok=True)
-        print("Modo --dry-run: sintaxis validada correctamente sin reconstruir el sistema.", flush=True)
+        print(tr("--dry-run mode: syntax validated successfully without rebuilding the system."), flush=True)
         return 0
 
-    print(f"Ejecutando nixos-rebuild switch --impure --flake {args.flake}...", flush=True)
+    print(tr("Running nixos-rebuild switch --impure --flake {flake}...", flake=args.flake), flush=True)
     proc = subprocess.Popen(
         ["nixos-rebuild", "switch", "--impure", "--flake", args.flake],
         stdout=subprocess.PIPE,
@@ -255,17 +295,17 @@ def main() -> int:
 
     if rc != 0:
         print(
-            "\nError al aplicar los cambios. Restaurando /etc/dvilos/local.nix anterior...",
+            tr("\nError applying changes. Restoring previous /etc/dvilos/local.nix..."),
             file=sys.stderr,
             flush=True,
         )
         shutil.copy2(backup_path, local_path)
         backup_path.unlink(missing_ok=True)
-        print("Se ha restaurado /etc/dvilos/local.nix correctamente.", file=sys.stderr, flush=True)
+        print(tr("/etc/dvilos/local.nix was restored successfully."), file=sys.stderr, flush=True)
         return rc
 
     backup_path.unlink(missing_ok=True)
-    print("\n¡Cambios aplicados correctamente!", flush=True)
+    print(tr("\nChanges applied successfully!"), flush=True)
     return 0
 
 

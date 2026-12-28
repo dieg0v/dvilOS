@@ -47,8 +47,10 @@ stdenvNoCC.mkDerivation {
 Type=Application
 Version=1.0
 Name=dvilOS Store
-GenericName=Tienda de aplicaciones
-Comment=Instalar, probar y gestionar aplicaciones de dvilOS
+GenericName=Application Store
+GenericName[es]=Tienda de aplicaciones
+Comment=Install, try, and manage dvilOS applications
+Comment[es]=Instalar, probar y gestionar aplicaciones de dvilOS
 Icon=system-software-install
 Exec=dvilos-store
 Terminal=false
@@ -66,8 +68,10 @@ DESKTOP
   <vendor>dvilOS</vendor>
   <vendor_url>https://github.com/dieg0v/dvilOS</vendor_url>
   <action id="org.dvilos.store.apply">
-    <description>Aplicar cambios de aplicaciones en dvilOS Store</description>
-    <message>Se requiere autorización para instalar o quitar aplicaciones en dvilOS.</message>
+    <description>Apply application changes in dvilOS Store</description>
+    <description xml:lang="es">Aplicar cambios de aplicaciones en dvilOS Store</description>
+    <message>Authorization is required to install or remove applications in dvilOS.</message>
+    <message xml:lang="es">Se requiere autorización para instalar o quitar aplicaciones en dvilOS.</message>
     <icon_name>system-software-install</icon_name>
     <defaults>
       <allow_any>auth_admin</allow_any>

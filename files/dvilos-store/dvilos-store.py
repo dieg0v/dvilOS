@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from PyQt6.QtCore import QProcess, QSize, Qt, QThread, pyqtSignal
+from PyQt6.QtCore import QLocale, QProcess, QSize, Qt, QThread, pyqtSignal
 from PyQt6.QtGui import QFont, QIcon
 from PyQt6.QtWidgets import (
     QApplication,
@@ -40,6 +40,120 @@ LOCAL_NIX = Path("/etc/dvilos/local.nix")
 CATALOG_NIX = Path("/etc/nixos/modules/apps-catalog.nix")
 LIVE_MARKER = Path("/etc/dvilos-live")
 ATTR_RE = re.compile(r"^[A-Za-z0-9_+'-]+(\.[A-Za-z0-9_+'-]+)*$")
+
+
+UI_TRANSLATIONS: dict[str, dict[str, str]] = {
+    "Installed apps": {"en": "Installed", "es": "Instaladas"},
+    "Invalid catalog.json format": {"en": "Invalid catalog.json format", "es": "Formato de catalog.json no válido"},
+    "Catalog updated from GitHub": {"en": "Catalog updated from GitHub", "es": "Catálogo actualizado desde GitHub"},
+    "Could not complete the Nixpkgs search.": {"en": "Could not complete the Nixpkgs search.", "es": "No se pudo completar la búsqueda en Nixpkgs."},
+    "No description": {"en": "No description", "es": "Sin descripción"},
+    "The Nixpkgs search timed out.": {"en": "The Nixpkgs search timed out.", "es": "La búsqueda en Nixpkgs ha superado el tiempo de espera."},
+    "Applying changes in dvilOS": {"en": "Applying changes in dvilOS", "es": "Aplicando cambios en dvilOS"},
+    "Requesting authorization and preparing nixos-rebuild…": {"en": "Requesting authorization and preparing nixos-rebuild…", "es": "Solicitando autorización y preparando nixos-rebuild…"},
+    "Close": {"en": "Close", "es": "Cerrar"},
+    "Rebuilding the system with nixos-rebuild…": {"en": "Rebuilding the system with nixos-rebuild…", "es": "Reconstruyendo el sistema con nixos-rebuild…"},
+    "Could not start pkexec / dvilos-store-apply.": {"en": "Could not start pkexec / dvilos-store-apply.", "es": "No se pudo iniciar pkexec / dvilos-store-apply."},
+    "Changes applied successfully.": {"en": "Changes applied successfully.", "es": "Cambios aplicados correctamente."},
+    "Authorization canceled by the user.": {"en": "Authorization canceled by the user.", "es": "Autorización cancelada por el usuario."},
+    "Error applying changes (code {exit_code}). The previous configuration was restored.": {"en": "Error applying changes (code {exit_code}). The previous configuration was restored.", "es": "Error al aplicar cambios (código {exit_code}). Se restauró la configuración anterior."},
+    "Catalog": {"en": "Catalog", "es": "Catálogo"},
+    "Installed": {"en": "Installed", "es": "Instalada"},
+    "Nixpkgs (Advanced)": {"en": "Nixpkgs (Advanced)", "es": "Nixpkgs (avanzado)"},
+    "Filter applications…": {"en": "Filter applications…", "es": "Filtrar aplicaciones…"},
+    "Refresh": {"en": "Refresh", "es": "Actualizar"},
+    "Live Mode: changes exist only in RAM and are lost on restart. You can use Try to test apps; install dvilOS to install them permanently.": {"en": "Live Mode: changes exist only in RAM and are lost on restart. You can use Try to test apps; install dvilOS to install them permanently.", "es": "Modo Live: los cambios viven solo en memoria RAM y se borran al reiniciar. Puedes usar Probar para trastear apps; instala dvilOS para instalarlas de forma permanente."},
+    "Search for a Nixpkgs package (e.g. obsidian, gimp, audacity, blender)…": {"en": "Search for a Nixpkgs package (e.g. obsidian, gimp, audacity, blender)…", "es": "Buscar paquete en Nixpkgs (ej. obsidian, gimp, audacity, blender)…"},
+    "Search": {"en": "Search", "es": "Buscar"},
+    "Search for any Nixpkgs package to try it immediately or add it to extraPackages.": {"en": "Search for any Nixpkgs package to try it immediately or add it to extraPackages.", "es": "Busca cualquier paquete de Nixpkgs para probarlo al momento o añadirlo a extraPackages."},
+    "Discard": {"en": "Discard", "es": "Descartar"},
+    "Apply changes": {"en": "Apply changes", "es": "Aplicar cambios"},
+    "Ready": {"en": "Ready", "es": "Listo"},
+    "Local catalog loaded ({count} applications)": {"en": "Local catalog loaded ({count} applications)", "es": "Catálogo local cargado ({count} aplicaciones)"},
+    "Updating catalog from GitHub…": {"en": "Updating catalog from GitHub…", "es": "Actualizando catálogo desde GitHub…"},
+    "{msg} ({count} applications)": {"en": "{msg} ({count} applications)", "es": "{msg} ({count} aplicaciones)"},
+    "Cannot connect to GitHub; using local catalog ({count} applications)": {"en": "Cannot connect to GitHub; using local catalog ({count} applications)", "es": "Sin conexión a GitHub; usando catálogo local ({count} aplicaciones)"},
+    "Could not update the catalog ({err}); using local copy.": {"en": "Could not update the catalog ({err}); using local copy.", "es": "No se pudo actualizar el catálogo ({err}); usando copia local."},
+    "Starting trial of {label} (nix run nixpkgs#{attr})…": {"en": "Starting trial of {label} (nix run nixpkgs#{attr})…", "es": "Abriendo prueba de {label} (nix run nixpkgs#{attr})…"},
+    "Trial of {label} closed.": {"en": "Trial of {label} closed.", "es": "Prueba de {label} cerrada."},
+    "code {code}": {"en": "code {code}", "es": "código {code}"},
+    "Trial of {label} finished ({tail}).": {"en": "Trial of {label} finished ({tail}).", "es": "Prueba de {label} finalizada ({tail})."},
+    "Pending installation": {"en": "Pending installation", "es": "Pendiente de instalar"},
+    "Pending removal": {"en": "Pending removal", "es": "Pendiente de quitar"},
+    "Try": {"en": "Try", "es": "Probar"},
+    "Try without installing (nix run nixpkgs#{try_attr})": {"en": "Try without installing (nix run nixpkgs#{try_attr})", "es": "Probar sin instalar (nix run nixpkgs#{try_attr})"},
+    "Cancel": {"en": "Cancel", "es": "Cancelar"},
+    "Remove": {"en": "Remove", "es": "Quitar"},
+    "Install": {"en": "Install", "es": "Instalar"},
+    "Not available in Live Mode. Install dvilOS to install applications.": {"en": "Not available in Live Mode. Install dvilOS to install applications.", "es": "No disponible en modo Live. Instala dvilOS para instalar aplicaciones."},
+    "No applications found matching this filter.": {"en": "No applications found matching this filter.", "es": "No se encontraron aplicaciones con ese filtro."},
+    "Additional Nixpkgs package installed in extraPackages.": {"en": "Additional Nixpkgs package installed in extraPackages.", "es": "Paquete adicional de Nixpkgs instalado en extraPackages."},
+    "No additional applications installed yet.": {"en": "No additional applications installed yet.", "es": "No hay aplicaciones adicionales instaladas todavía."},
+    "Searching Nixpkgs for \"{query}\"…": {"en": "Searching Nixpkgs for \"{query}\"…", "es": "Buscando «{query}» en Nixpkgs…"},
+    "{count} results for \"{query}\" in Nixpkgs.": {"en": "{count} results for \"{query}\" in Nixpkgs.", "es": "{count} resultados para «{query}» en Nixpkgs."},
+    "No packages found for \"{query}\".": {"en": "No packages found for \"{query}\".", "es": "No se encontraron paquetes para «{query}»."},
+    "Error searching Nixpkgs: {err}": {"en": "Error searching Nixpkgs: {err}", "es": "Error al buscar en Nixpkgs: {err}"},
+    "{add_count} to install": {"en": "{add_count} to install", "es": "{add_count} para instalar"},
+    "{rem_count} to remove": {"en": "{rem_count} to remove", "es": "{rem_count} para quitar"},
+    "System updated successfully.": {"en": "System updated successfully.", "es": "Sistema actualizado correctamente."},
+    "All": {"en": "All", "es": "Todas"},
+    "Other": {"en": "Other", "es": "Otras"},
+    "dvilOS Store": {"en": "dvilOS Store", "es": "dvilOS Store"},
+}
+
+
+def normalize_locale(value: str) -> str:
+    value = value.strip().split("@", 1)[0].split(".", 1)[0].replace("-", "_")
+    parts = value.split("_")
+    if not parts[0]:
+        return ""
+    normalized = [parts[0].lower()]
+    for part in parts[1:]:
+        if len(part) == 4 and part.isalpha():
+            normalized.append(part.title())
+        elif len(part) == 2 and part.isalpha():
+            normalized.append(part.upper())
+        else:
+            normalized.append(part)
+    return "_".join(normalized)
+
+
+def detect_locale() -> list[str]:
+    locale = ""
+    for key in ("LC_ALL", "LC_MESSAGES", "LANG"):
+        locale = normalize_locale(os.environ.get(key, ""))
+        if locale:
+            break
+    if not locale:
+        locale = normalize_locale(QLocale.system().name())
+    if not locale:
+        return ["en"]
+    base = locale.split("_", 1)[0]
+    return [locale] if locale == base else [locale, base]
+
+
+def resolve_text(value: Any, locale_candidates: list[str] | None = None) -> str:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict):
+        candidates = detect_locale() if locale_candidates is None else locale_candidates
+        available: dict[str, str] = {}
+        for key, text in value.items():
+            if isinstance(key, str) and isinstance(text, str) and text.strip():
+                available.setdefault(normalize_locale(key), text)
+        for candidate in [*candidates, "en"]:
+            normalized = normalize_locale(candidate)
+            for key in (normalized, normalized.split("_", 1)[0]):
+                if key in available:
+                    return available[key]
+        return next(iter(available.values()), "")
+    return "" if value is None else str(value)
+
+
+def tr(text: str, **kwargs: Any) -> str:
+    translated = resolve_text(UI_TRANSLATIONS.get(text, text), detect_locale())
+    return translated.format(**kwargs) if kwargs else translated
+
 
 
 def fallback_catalog_path() -> Path:
@@ -141,10 +255,10 @@ class CatalogFetchThread(QThread):
                 raw = resp.read().decode("utf-8")
             data = json.loads(raw)
             if not isinstance(data, dict) or not isinstance(data.get("apps"), list):
-                raise ValueError("Formato de catalog.json no válido")
+                raise ValueError(tr("Invalid catalog.json format"))
             CACHE_DIR.mkdir(parents=True, exist_ok=True)
             CACHE_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            self.loaded.emit(data, "Catálogo actualizado desde GitHub")
+            self.loaded.emit(data, tr("Catalog updated from GitHub"))
         except Exception as exc:
             self.failed.emit(str(exc))
 
@@ -169,7 +283,7 @@ class NixSearchThread(QThread):
                 timeout=60,
             )
             if proc.returncode != 0:
-                msg = proc.stderr.strip() or "No se pudo completar la búsqueda en Nixpkgs."
+                msg = proc.stderr.strip() or tr("Could not complete the Nixpkgs search.")
                 self.failed_search.emit(msg)
                 return
             raw = json.loads(proc.stdout or "{}")
@@ -187,13 +301,13 @@ class NixSearchThread(QThread):
                         "attr": attr,
                         "name": str(info.get("pname") or attr),
                         "version": str(info.get("version") or ""),
-                        "description": str(info.get("description") or "Sin descripción"),
+                        "description": str(info.get("description") or tr("No description")),
                     }
                 )
             results.sort(key=lambda r: (0 if r["attr"] == self.query else 1, len(r["attr"]), r["attr"]))
             self.finished_search.emit(results[:50], self.query)
         except subprocess.TimeoutExpired:
-            self.failed_search.emit("La búsqueda en Nixpkgs ha superado el tiempo de espera.")
+            self.failed_search.emit(tr("The Nixpkgs search timed out."))
         except Exception as exc:
             self.failed_search.emit(str(exc))
 
@@ -203,7 +317,7 @@ class ApplyDialog(QDialog):
 
     def __init__(self, plan: dict[str, Any], parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Aplicando cambios en dvilOS")
+        self.setWindowTitle(tr("Applying changes in dvilOS"))
         self.resize(680, 440)
         self.setModal(True)
 
@@ -214,6 +328,8 @@ class ApplyDialog(QDialog):
             delete=False,
             encoding="utf-8",
         )
+        plan = dict(plan)
+        plan["locale"] = detect_locale()[0]
         json.dump(plan, self._plan_file, indent=2)
         self._plan_file.close()
         os.chmod(self._plan_file.name, 0o644)
@@ -222,7 +338,7 @@ class ApplyDialog(QDialog):
         layout.setContentsMargins(20, 20, 20, 20)
         layout.setSpacing(12)
 
-        self.status_label = QLabel("Solicitando autorización y preparando nixos-rebuild…")
+        self.status_label = QLabel(tr("Requesting authorization and preparing nixos-rebuild…"))
         font = self.status_label.font()
         font.setBold(True)
         font.setPointSize(font.pointSize() + 1)
@@ -243,7 +359,7 @@ class ApplyDialog(QDialog):
 
         btn_row = QHBoxLayout()
         btn_row.addStretch(1)
-        self.close_btn = QPushButton("Cerrar")
+        self.close_btn = QPushButton(tr("Close"))
         self.close_btn.setEnabled(False)
         self.close_btn.clicked.connect(self.accept)
         btn_row.addWidget(self.close_btn)
@@ -262,7 +378,7 @@ class ApplyDialog(QDialog):
         if text:
             self.log.appendPlainText(text.rstrip("\n"))
             if "nixos-rebuild" in text:
-                self.status_label.setText("Reconstruyendo el sistema con nixos-rebuild…")
+                self.status_label.setText(tr("Rebuilding the system with nixos-rebuild…"))
 
     def _cleanup_plan(self) -> None:
         try:
@@ -274,7 +390,7 @@ class ApplyDialog(QDialog):
         self._cleanup_plan()
         self.progress.setRange(0, 1)
         self.progress.setValue(0)
-        self.status_label.setText("No se pudo iniciar pkexec / dvilos-store-apply.")
+        self.status_label.setText(tr("Could not start pkexec / dvilos-store-apply."))
         self.close_btn.setEnabled(True)
 
     def _on_finished(self, exit_code: int, _status: QProcess.ExitStatus) -> None:
@@ -282,30 +398,31 @@ class ApplyDialog(QDialog):
         self.progress.setRange(0, 1)
         if exit_code == 0:
             self.progress.setValue(1)
-            self.status_label.setText("Cambios aplicados correctamente.")
+            self.status_label.setText(tr("Changes applied successfully."))
             self.succeeded.emit()
         elif exit_code in (126, 127):
             self.progress.setValue(0)
-            self.status_label.setText("Autorización cancelada por el usuario.")
+            self.status_label.setText(tr("Authorization canceled by the user."))
         else:
             self.progress.setValue(0)
-            self.status_label.setText(f"Error al aplicar cambios (código {exit_code}). Se restauró la configuración anterior.")
+            self.status_label.setText(tr("Error applying changes (code {exit_code}). The previous configuration was restored.", exit_code=exit_code))
         self.close_btn.setEnabled(True)
 
 
 class StoreWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("dvilOS Store")
+        self.setWindowTitle(tr("dvilOS Store"))
         self.setWindowIcon(resolve_icon("system-software-install"))
         self.resize(980, 680)
         self.setMinimumSize(760, 520)
 
         self.live_mode = is_live_mode()
         self.catalog_apps: list[dict[str, Any]] = []
+        self.catalog_categories: dict[str, Any] = {}
         self.active_modules: set[str] = set()
         self.extra_packages: set[str] = set()
-        self.selected_category: str = "Todas"
+        self.selected_category: str | None = None
         self.nixpkgs_results: list[dict[str, str]] = []
 
         self.pending_add_modules: set[str] = set()
@@ -355,9 +472,9 @@ class StoreWindow(QMainWindow):
         segl.setContentsMargins(3, 3, 3, 3)
         segl.setSpacing(2)
 
-        self.btn_tab_catalog = QPushButton("Catálogo")
-        self.btn_tab_installed = QPushButton("Instaladas")
-        self.btn_tab_nixpkgs = QPushButton("Nixpkgs (avanzado)")
+        self.btn_tab_catalog = QPushButton(tr("Catalog"))
+        self.btn_tab_installed = QPushButton(tr("Installed apps"))
+        self.btn_tab_nixpkgs = QPushButton(tr("Nixpkgs (Advanced)"))
         for idx, btn in enumerate((self.btn_tab_catalog, self.btn_tab_installed, self.btn_tab_nixpkgs)):
             btn.setCheckable(True)
             btn.setObjectName("segBtn")
@@ -371,13 +488,13 @@ class StoreWindow(QMainWindow):
 
         self.search_input = QLineEdit()
         self.search_input.setObjectName("searchBox")
-        self.search_input.setPlaceholderText("Filtrar aplicaciones…")
+        self.search_input.setPlaceholderText(tr("Filter applications…"))
         self.search_input.setClearButtonEnabled(True)
         self.search_input.setFixedWidth(230)
         self.search_input.textChanged.connect(self._render_current_catalog_views)
         hl.addWidget(self.search_input)
 
-        self.refresh_btn = QPushButton("Actualizar")
+        self.refresh_btn = QPushButton(tr("Refresh"))
         self.refresh_btn.setObjectName("secondaryBtn")
         self.refresh_btn.clicked.connect(lambda: self.refresh_catalog(silent=False))
         hl.addWidget(self.refresh_btn)
@@ -390,8 +507,7 @@ class StoreWindow(QMainWindow):
             bl = QHBoxLayout(banner)
             bl.setContentsMargins(20, 10, 20, 10)
             lbl = QLabel(
-                "Modo Live: los cambios viven solo en memoria RAM y se borran al reiniciar. "
-                "Puedes usar Probar para trastear apps; instala dvilOS para instalarlas de forma permanente."
+                tr("Live Mode: changes exist only in RAM and are lost on restart. You can use Try to test apps; install dvilOS to install them permanently.")
             )
             lbl.setWordWrap(True)
             bl.addWidget(lbl)
@@ -447,18 +563,18 @@ class StoreWindow(QMainWindow):
         nix_top.setSpacing(8)
         self.nix_query_input = QLineEdit()
         self.nix_query_input.setObjectName("searchBox")
-        self.nix_query_input.setPlaceholderText("Buscar paquete en Nixpkgs (ej. obsidian, gimp, audacity, blender)…")
+        self.nix_query_input.setPlaceholderText(tr("Search for a Nixpkgs package (e.g. obsidian, gimp, audacity, blender)…"))
         self.nix_query_input.returnPressed.connect(self._start_nix_search)
         nix_top.addWidget(self.nix_query_input, 1)
 
-        self.nix_search_btn = QPushButton("Buscar")
+        self.nix_search_btn = QPushButton(tr("Search"))
         self.nix_search_btn.setObjectName("primaryBtn")
         self.nix_search_btn.clicked.connect(self._start_nix_search)
         nix_top.addWidget(self.nix_search_btn)
         p2l.addLayout(nix_top)
 
         self.nix_status_lbl = QLabel(
-            "Busca cualquier paquete de Nixpkgs para probarlo al momento o añadirlo a extraPackages."
+            tr("Search for any Nixpkgs package to try it immediately or add it to extraPackages.")
         )
         self.nix_status_lbl.setObjectName("mutedText")
         p2l.addWidget(self.nix_status_lbl)
@@ -485,12 +601,12 @@ class StoreWindow(QMainWindow):
         bbl.addWidget(self.batch_summary_lbl)
         bbl.addStretch(1)
 
-        self.discard_btn = QPushButton("Descartar")
+        self.discard_btn = QPushButton(tr("Discard"))
         self.discard_btn.setObjectName("secondaryBtn")
         self.discard_btn.clicked.connect(self._discard_pending)
         bbl.addWidget(self.discard_btn)
 
-        self.apply_btn = QPushButton("Aplicar cambios")
+        self.apply_btn = QPushButton(tr("Apply changes"))
         self.apply_btn.setObjectName("primaryBtn")
         self.apply_btn.clicked.connect(self._apply_changes)
         bbl.addWidget(self.apply_btn)
@@ -502,7 +618,7 @@ class StoreWindow(QMainWindow):
         footer.setObjectName("footerBar")
         fl = QHBoxLayout(footer)
         fl.setContentsMargins(20, 6, 20, 6)
-        self.footer_lbl = QLabel("Listo")
+        self.footer_lbl = QLabel(tr("Ready"))
         self.footer_lbl.setObjectName("mutedText")
         fl.addWidget(self.footer_lbl)
         fl.addStretch(1)
@@ -649,17 +765,48 @@ class StoreWindow(QMainWindow):
         self.search_input.setVisible(idx in (0, 1))
 
     def _load_initial_catalog(self) -> None:
-        for path in (CACHE_FILE, fallback_catalog_path()):
+        paths = [CACHE_FILE, fallback_catalog_path()]
+        # Prefer the bundled multilingual catalog over a cache from an older schema.
+        try:
+            cached = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+            bundled = json.loads(fallback_catalog_path().read_text(encoding="utf-8"))
+            if (
+                isinstance(cached, dict)
+                and isinstance(bundled, dict)
+                and isinstance(bundled.get("apps"), list)
+                and isinstance(cached.get("version", 1), int)
+                and isinstance(bundled.get("version", 1), int)
+                and cached.get("version", 1) < bundled.get("version", 1)
+            ):
+                paths.reverse()
+        except (OSError, ValueError):
+            pass
+        for path in paths:
             if path.exists():
                 try:
                     data = json.loads(path.read_text(encoding="utf-8"))
                     if isinstance(data, dict) and isinstance(data.get("apps"), list):
-                        self.catalog_apps = data["apps"]
-                        self.footer_lbl.setText(f"Catálogo local cargado ({len(self.catalog_apps)} aplicaciones)")
+                        self._set_catalog(data)
+                        self.footer_lbl.setText(tr("Local catalog loaded ({count} applications)", count=len(self.catalog_apps)))
                         return
                 except Exception:
                     continue
         self.catalog_apps = []
+
+    def _set_catalog(self, data: dict[str, Any]) -> None:
+        self.catalog_apps = data.get("apps", [])
+        categories = data.get("categories")
+        self.catalog_categories = categories if isinstance(categories, dict) else {}
+
+    def _category_id(self, app: dict[str, Any]) -> str:
+        return str(app.get("category") or "")
+
+    def _category_label(self, category: str) -> str:
+        if not category:
+            return tr("Other")
+        if category in self.catalog_categories:
+            return resolve_text(self.catalog_categories[category], detect_locale()) or category
+        return category
 
     def _reload_installed(self) -> None:
         self.active_modules, self.extra_packages = load_installed_state()
@@ -669,7 +816,7 @@ class StoreWindow(QMainWindow):
             return
         self.refresh_btn.setEnabled(False)
         if not silent:
-            self.footer_lbl.setText("Actualizando catálogo desde GitHub…")
+            self.footer_lbl.setText(tr("Updating catalog from GitHub…"))
         self.fetch_thread = CatalogFetchThread()
         self.fetch_thread.loaded.connect(self._on_catalog_loaded)
         self.fetch_thread.failed.connect(lambda err: self._on_catalog_failed(err, silent))
@@ -677,16 +824,16 @@ class StoreWindow(QMainWindow):
 
     def _on_catalog_loaded(self, data: dict[str, Any], msg: str) -> None:
         self.refresh_btn.setEnabled(True)
-        self.catalog_apps = data.get("apps", [])
-        self.footer_lbl.setText(f"{msg} ({len(self.catalog_apps)} aplicaciones)")
+        self._set_catalog(data)
+        self.footer_lbl.setText(tr("{msg} ({count} applications)", msg=msg, count=len(self.catalog_apps)))
         self._render_all()
 
     def _on_catalog_failed(self, err: str, silent: bool) -> None:
         self.refresh_btn.setEnabled(True)
         if silent:
-            self.footer_lbl.setText(f"Sin conexión a GitHub; usando catálogo local ({len(self.catalog_apps)} aplicaciones)")
+            self.footer_lbl.setText(tr("Cannot connect to GitHub; using local catalog ({count} applications)", count=len(self.catalog_apps)))
         else:
-            self.footer_lbl.setText(f"No se pudo actualizar el catálogo ({err}); usando copia local.")
+            self.footer_lbl.setText(tr("Could not update the catalog ({err}); using local copy.", err=err))
 
     def _is_catalog_app_installed(self, app: dict[str, Any]) -> bool:
         mod = app.get("moduleId")
@@ -761,7 +908,7 @@ class StoreWindow(QMainWindow):
     def _try_package(self, attr: str, label: str) -> None:
         if not attr or not ATTR_RE.match(attr):
             return
-        self.footer_lbl.setText(f"Abriendo prueba de {label} (nix run nixpkgs#{attr})…")
+        self.footer_lbl.setText(tr("Starting trial of {label} (nix run nixpkgs#{attr})…", label=label, attr=attr))
         proc = QProcess(self)
         env = proc.processEnvironment()
         for k, v in os.environ.items():
@@ -776,11 +923,11 @@ class StoreWindow(QMainWindow):
         if proc in self.try_processes:
             self.try_processes.remove(proc)
         if code == 0:
-            self.footer_lbl.setText(f"Prueba de {label} cerrada.")
+            self.footer_lbl.setText(tr("Trial of {label} closed.", label=label))
         else:
             err = bytes(proc.readAllStandardError()).decode("utf-8", errors="replace").strip().splitlines()
-            tail = err[-1] if err else f"código {code}"
-            self.footer_lbl.setText(f"Prueba de {label} finalizada ({tail}).")
+            tail = err[-1] if err else tr("code {code}", code=code)
+            self.footer_lbl.setText(tr("Trial of {label} finished ({tail}).", label=label, tail=tail))
 
     def _clear_layout(self, layout: QVBoxLayout | QHBoxLayout) -> None:
         while layout.count():
@@ -791,16 +938,17 @@ class StoreWindow(QMainWindow):
 
     def _render_categories(self) -> None:
         self._clear_layout(self.cat_bar_layout)
-        cats: list[str] = ["Todas"]
+        cats: list[str | None] = [None]
         for app in self.catalog_apps:
-            c = str(app.get("category") or "Otras")
+            c = self._category_id(app)
             if c not in cats:
                 cats.append(c)
         if self.selected_category not in cats:
-            self.selected_category = "Todas"
+            self.selected_category = None
 
         for c in cats:
-            btn = QPushButton(c)
+            label = tr("All") if c is None else self._category_label(c)
+            btn = QPushButton(label.replace("&", "&&"))
             btn.setObjectName("catPill")
             btn.setCheckable(True)
             btn.setChecked(c == self.selected_category)
@@ -808,7 +956,7 @@ class StoreWindow(QMainWindow):
             self.cat_bar_layout.addWidget(btn)
         self.cat_bar_layout.addStretch(1)
 
-    def _select_category(self, category: str) -> None:
+    def _select_category(self, category: str | None) -> None:
         self.selected_category = category
         self._render_categories()
         self._render_catalog_list()
@@ -852,15 +1000,15 @@ class StoreWindow(QMainWindow):
             top_row.addWidget(cat_lbl)
 
         if pending == "add":
-            b = QLabel("Pendiente de instalar")
+            b = QLabel(tr("Pending installation"))
             b.setObjectName("badgePendingAdd")
             top_row.addWidget(b)
         elif pending == "remove":
-            b = QLabel("Pendiente de quitar")
+            b = QLabel(tr("Pending removal"))
             b.setObjectName("badgePendingRemove")
             top_row.addWidget(b)
         elif installed:
-            b = QLabel("Instalada")
+            b = QLabel(tr("Installed"))
             b.setObjectName("badgeInstalled")
             top_row.addWidget(b)
 
@@ -877,25 +1025,25 @@ class StoreWindow(QMainWindow):
         actions.setSpacing(8)
 
         if try_attr:
-            try_btn = QPushButton("Probar")
+            try_btn = QPushButton(tr("Try"))
             try_btn.setObjectName("secondaryBtn")
-            try_btn.setToolTip(f"Probar sin instalar (nix run nixpkgs#{try_attr})")
+            try_btn.setToolTip(tr("Try without installing (nix run nixpkgs#{try_attr})", try_attr=try_attr))
             try_btn.clicked.connect(lambda _=False, a=try_attr, n=name: self._try_package(a, n))
             actions.addWidget(try_btn)
 
         if pending is not None:
-            act_btn = QPushButton("Cancelar")
+            act_btn = QPushButton(tr("Cancel"))
             act_btn.setObjectName("secondaryBtn")
         elif installed:
-            act_btn = QPushButton("Quitar")
+            act_btn = QPushButton(tr("Remove"))
             act_btn.setObjectName("dangerBtn")
         else:
-            act_btn = QPushButton("Instalar")
+            act_btn = QPushButton(tr("Install"))
             act_btn.setObjectName("primaryBtn")
 
         if self.live_mode:
             act_btn.setEnabled(False)
-            act_btn.setToolTip("No disponible en modo Live. Instala dvilOS para instalar aplicaciones.")
+            act_btn.setToolTip(tr("Not available in Live Mode. Install dvilOS to install applications."))
         act_btn.clicked.connect(on_toggle)
         actions.addWidget(act_btn)
 
@@ -907,17 +1055,20 @@ class StoreWindow(QMainWindow):
         q = self.search_input.text().strip().lower()
         shown = 0
         for app in self.catalog_apps:
-            cat = str(app.get("category") or "Otras")
-            if self.selected_category != "Todas" and cat != self.selected_category:
+            cat = self._category_id(app)
+            if self.selected_category is not None and cat != self.selected_category:
                 continue
-            haystack = f"{app.get('name', '')} {app.get('description', '')} {cat} {app.get('id', '')}".lower()
+            name = resolve_text(app.get("name", app.get("id", "")), detect_locale())
+            description = resolve_text(app.get("description", ""), detect_locale())
+            category_label = self._category_label(cat)
+            haystack = f"{name} {description} {category_label} {cat} {app.get('id', '')}".lower()
             if q and q not in haystack:
                 continue
             card = self._make_card(
-                name=str(app.get("name", app.get("id", ""))),
-                description=str(app.get("description", "")),
+                name=name,
+                description=description,
                 icon_name=app.get("icon"),
-                category=cat,
+                category=category_label,
                 installed=self._is_catalog_app_installed(app),
                 pending=self._catalog_app_pending_state(app),
                 try_attr=app.get("tryAttr"),
@@ -927,7 +1078,7 @@ class StoreWindow(QMainWindow):
             shown += 1
 
         if shown == 0:
-            empty = QLabel("No se encontraron aplicaciones con ese filtro.")
+            empty = QLabel(tr("No applications found matching this filter."))
             empty.setObjectName("mutedText")
             empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
             self.catalog_list_layout.addWidget(empty)
@@ -944,14 +1095,18 @@ class StoreWindow(QMainWindow):
                 catalog_attrs.add(str(app["attr"]))
             if not self._is_catalog_app_installed(app):
                 continue
-            haystack = f"{app.get('name', '')} {app.get('description', '')} {app.get('id', '')}".lower()
+            name = resolve_text(app.get("name", app.get("id", "")), detect_locale())
+            description = resolve_text(app.get("description", ""), detect_locale())
+            cat = self._category_id(app)
+            category_label = self._category_label(cat) if cat else ""
+            haystack = f"{name} {description} {category_label} {app.get('id', '')}".lower()
             if q and q not in haystack:
                 continue
             card = self._make_card(
-                name=str(app.get("name", app.get("id", ""))),
-                description=str(app.get("description", "")),
+                name=name,
+                description=description,
                 icon_name=app.get("icon"),
-                category=str(app.get("category") or ""),
+                category=category_label,
                 installed=True,
                 pending=self._catalog_app_pending_state(app),
                 try_attr=app.get("tryAttr"),
@@ -966,7 +1121,7 @@ class StoreWindow(QMainWindow):
             pending = "remove" if attr in self.pending_remove_packages else None
             card = self._make_card(
                 name=attr,
-                description="Paquete adicional de Nixpkgs instalado en extraPackages.",
+                description=tr("Additional Nixpkgs package installed in extraPackages."),
                 icon_name="package-x-generic",
                 category="Nixpkgs",
                 installed=True,
@@ -978,7 +1133,7 @@ class StoreWindow(QMainWindow):
             shown += 1
 
         if shown == 0:
-            empty = QLabel("No hay aplicaciones adicionales instaladas todavía.")
+            empty = QLabel(tr("No additional applications installed yet."))
             empty.setObjectName("mutedText")
             empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
             self.installed_list_layout.addWidget(empty)
@@ -1027,7 +1182,7 @@ class StoreWindow(QMainWindow):
         if self.search_thread and self.search_thread.isRunning():
             return
         self.nix_search_btn.setEnabled(False)
-        self.nix_status_lbl.setText(f"Buscando «{query}» en Nixpkgs…")
+        self.nix_status_lbl.setText(tr("Searching Nixpkgs for \"{query}\"…", query=query))
         self.search_thread = NixSearchThread(query)
         self.search_thread.finished_search.connect(self._on_nix_search_done)
         self.search_thread.failed_search.connect(self._on_nix_search_failed)
@@ -1037,14 +1192,14 @@ class StoreWindow(QMainWindow):
         self.nix_search_btn.setEnabled(True)
         self.nixpkgs_results = results
         if results:
-            self.nix_status_lbl.setText(f"{len(results)} resultados para «{query}» en Nixpkgs.")
+            self.nix_status_lbl.setText(tr("{count} results for \"{query}\" in Nixpkgs.", count=len(results), query=query))
         else:
-            self.nix_status_lbl.setText(f"No se encontraron paquetes para «{query}».")
+            self.nix_status_lbl.setText(tr("No packages found for \"{query}\".", query=query))
         self._render_nixpkgs_list()
 
     def _on_nix_search_failed(self, err: str) -> None:
         self.nix_search_btn.setEnabled(True)
-        self.nix_status_lbl.setText(f"Error al buscar en Nixpkgs: {err}")
+        self.nix_status_lbl.setText(tr("Error searching Nixpkgs: {err}", err=err))
 
     def _update_batch_bar(self) -> None:
         add_count = len(self.pending_add_modules) + len(self.pending_add_packages)
@@ -1054,9 +1209,9 @@ class StoreWindow(QMainWindow):
             return
         parts: list[str] = []
         if add_count:
-            parts.append(f"{add_count} para instalar")
+            parts.append(tr("{add_count} to install", add_count=add_count))
         if rem_count:
-            parts.append(f"{rem_count} para quitar")
+            parts.append(tr("{rem_count} to remove", rem_count=rem_count))
         self.batch_summary_lbl.setText(", ".join(parts))
         self.apply_btn.setEnabled(not self.live_mode)
         self.batch_bar.setVisible(True)
@@ -1090,7 +1245,7 @@ class StoreWindow(QMainWindow):
         self._reload_installed()
         self._update_batch_bar()
         self._render_all()
-        self.footer_lbl.setText("Sistema actualizado correctamente.")
+        self.footer_lbl.setText(tr("System updated successfully."))
 
 
 def main() -> int:
