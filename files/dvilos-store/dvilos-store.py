@@ -89,7 +89,10 @@ UI_TRANSLATIONS: dict[str, dict[str, str]] = {
     "{msg} ({count} applications)": {"en": "{msg} ({count} applications)", "es": "{msg} ({count} aplicaciones)"},
     "Cannot connect to GitHub; using local catalog ({count} applications)": {"en": "Cannot connect to GitHub; using local catalog ({count} applications)", "es": "Sin conexión a GitHub; usando catálogo local ({count} aplicaciones)"},
     "Could not update the catalog ({err}); using local copy.": {"en": "Could not update the catalog ({err}); using local copy.", "es": "No se pudo actualizar el catálogo ({err}); usando copia local."},
-    "Starting trial of {label} (nix run nixpkgs#{attr})…": {"en": "Starting trial of {label} (nix run nixpkgs#{attr})…", "es": "Abriendo prueba de {label} (nix run nixpkgs#{attr})…"},
+    "Downloading and opening {label} (nix run nixpkgs#{attr})…": {"en": "Downloading and opening {label} (nix run nixpkgs#{attr})…", "es": "Descargando y abriendo {label} (nix run nixpkgs#{attr})…"},
+    "Opening…": {"en": "Opening…", "es": "Abriendo…"},
+    "Downloading or running {name}…": {"en": "Downloading or running {name}…", "es": "Descargando o ejecutando {name}…"},
+    "Could not start trial of {label} ({err}).": {"en": "Could not start trial of {label} ({err}).", "es": "No se pudo iniciar la prueba de {label} ({err})."},
     "Trial of {label} closed.": {"en": "Trial of {label} closed.", "es": "Prueba de {label} cerrada."},
     "code {code}": {"en": "code {code}", "es": "código {code}"},
     "Trial of {label} finished ({tail}).": {"en": "Trial of {label} finished ({tail}).", "es": "Prueba de {label} finalizada ({tail})."},
@@ -684,7 +687,8 @@ class StoreWindow(QMainWindow):
         self.fetch_thread: CatalogFetchThread | None = None
         self.search_thread: NixSearchThread | None = None
         self.search_generation = 0
-        self.try_processes: list[QProcess] = []
+        self.active_trials: dict[str, QProcess] = {}
+        self._closing = False
 
         self._build_ui()
         self._apply_styles()
@@ -882,6 +886,13 @@ class StoreWindow(QMainWindow):
         self.footer_lbl = QLabel(tr("Ready"))
         self.footer_lbl.setObjectName("mutedText")
         fl.addWidget(self.footer_lbl)
+        self.trial_progress = QProgressBar()
+        self.trial_progress.setRange(0, 0)
+        self.trial_progress.setTextVisible(False)
+        self.trial_progress.setFixedWidth(120)
+        self.trial_progress.setFixedHeight(12)
+        self.trial_progress.hide()
+        fl.addWidget(self.trial_progress)
         fl.addStretch(1)
         main.addWidget(footer)
 
@@ -1166,29 +1177,64 @@ class StoreWindow(QMainWindow):
         self._update_batch_bar()
         self._render_all()
 
+    def _update_trial_progress(self) -> None:
+        self.trial_progress.setVisible(bool(self.active_trials))
+
     def _try_package(self, attr: str, label: str) -> None:
         if not attr or not ATTR_RE.match(attr):
             return
-        self.footer_lbl.setText(tr("Starting trial of {label} (nix run nixpkgs#{attr})…", label=label, attr=attr))
+        if attr in self.active_trials or self._closing:
+            return
+        self.footer_lbl.setText(tr("Downloading and opening {label} (nix run nixpkgs#{attr})…", label=label, attr=attr))
         proc = QProcess(self)
         env = proc.processEnvironment()
         for k, v in os.environ.items():
             env.insert(k, v)
         env.insert("NIXPKGS_ALLOW_UNFREE", "1")
         proc.setProcessEnvironment(env)
-        proc.finished.connect(lambda code, _st, p=proc, name=label: self._on_try_finished(p, name, code))
-        proc.start("nix", ["run", "--impure", f"nixpkgs#{attr}"])
-        self.try_processes.append(proc)
+        proc.finished.connect(lambda code, _st, p=proc, a=attr, name=label: self._on_try_finished(p, a, name, code))
+        proc.errorOccurred.connect(lambda err, p=proc, a=attr, name=label: self._on_try_error(p, a, name, err))
+        self.active_trials[attr] = proc
+        self._update_trial_progress()
+        self._render_all()
+        try:
+            proc.start("nix", ["run", "--impure", f"nixpkgs#{attr}"])
+        except Exception as exc:
+            self._finish_trial(proc, attr, tr("Could not start trial of {label} ({err}).", label=label, err=str(exc)))
 
-    def _on_try_finished(self, proc: QProcess, label: str, code: int) -> None:
-        if proc in self.try_processes:
-            self.try_processes.remove(proc)
+    def _finish_trial(self, proc: QProcess, attr: str, message: str) -> None:
+        if self.active_trials.get(attr) is not proc:
+            return
+        self.active_trials.pop(attr, None)
+        proc.deleteLater()
+        if self._closing:
+            return
+        self.footer_lbl.setText(message)
+        self._update_trial_progress()
+        self._render_all()
+
+    def _on_try_finished(self, proc: QProcess, attr: str, label: str, code: int) -> None:
+        if self.active_trials.get(attr) is not proc:
+            return
         if code == 0:
-            self.footer_lbl.setText(tr("Trial of {label} closed.", label=label))
+            message = tr("Trial of {label} closed.", label=label)
         else:
             err = bytes(proc.readAllStandardError()).decode("utf-8", errors="replace").strip().splitlines()
             tail = err[-1] if err else tr("code {code}", code=code)
-            self.footer_lbl.setText(tr("Trial of {label} finished ({tail}).", label=label, tail=tail))
+            message = tr("Trial of {label} finished ({tail}).", label=label, tail=tail)
+        self._finish_trial(proc, attr, message)
+
+    def _on_try_error(self, proc: QProcess, attr: str, label: str, error: QProcess.ProcessError) -> None:
+        if self.active_trials.get(attr) is not proc:
+            return
+        # Crashes are followed by finished(); read, write and timeout errors do not
+        # necessarily mean the process has stopped.
+        if error == QProcess.ProcessError.FailedToStart:
+            self._finish_trial(
+                proc,
+                attr,
+                tr("Could not start trial of {label} ({err}).", label=label, err=proc.errorString()),
+            )
 
     def _clear_layout(self, layout: QVBoxLayout | QHBoxLayout) -> None:
         while layout.count():
@@ -1290,6 +1336,12 @@ class StoreWindow(QMainWindow):
             try_btn = QPushButton(tr("Try"))
             try_btn.setObjectName("secondaryBtn")
             try_btn.setToolTip(tr("Try without installing (nix run nixpkgs#{try_attr})", try_attr=try_attr))
+            if try_attr in self.active_trials:
+                try_btn.setText(tr("Opening…"))
+                try_btn.setEnabled(False)
+                try_btn.setToolTip(tr("Downloading or running {name}…", name=name))
+            else:
+                try_btn.setEnabled(True)
             try_btn.clicked.connect(lambda _=False, a=try_attr, n=name: self._try_package(a, n))
             actions.addWidget(try_btn)
 
@@ -1511,6 +1563,28 @@ class StoreWindow(QMainWindow):
             thread.cancel()
             thread.wait(max(0, int((deadline - time.monotonic()) * 1000)))
         _prune_search_threads()
+        self._closing = True
+        trials = list(self.active_trials.values())
+        self.active_trials.clear()
+        for proc in trials:
+            try:
+                proc.blockSignals(True)
+                if proc.state() != QProcess.ProcessState.NotRunning:
+                    proc.terminate()
+            except RuntimeError:
+                pass
+        deadline = time.monotonic() + 1.0
+        for proc in trials:
+            try:
+                if proc.state() != QProcess.ProcessState.NotRunning:
+                    remaining = max(0, int((deadline - time.monotonic()) * 1000))
+                    if not proc.waitForFinished(remaining):
+                        proc.kill()
+                        proc.waitForFinished(500)
+                proc.deleteLater()
+            except RuntimeError:
+                pass
+        self._update_trial_progress()
         super().closeEvent(event)
 
     def _update_batch_bar(self) -> None:
