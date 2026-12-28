@@ -18,6 +18,10 @@ LOCAL_BOUND=0
 CREATED_LOCAL_DIR=0
 INSTALL_STARTED=0
 PASSWORD=""
+LUKS_PASSPHRASE=""
+ENCRYPT=0
+CRYPT_OPENED=0
+INCLUDE_APPS=true
 
 die() {
   printf '\n%sError:%s %s\n' "$RED" "$RESET" "$*" >&2
@@ -28,11 +32,19 @@ cleanup() {
   local rc=$?
   trap - EXIT ERR INT TERM
   PASSWORD=""
+  LUKS_PASSPHRASE=""
   if [[ $LOCAL_BOUND -eq 1 ]]; then
     umount /etc/dvilos || umount -l /etc/dvilos || true
   fi
   if [[ $CREATED_LOCAL_DIR -eq 1 ]]; then
     rmdir /etc/dvilos 2>/dev/null || true
+  fi
+  if [[ $CRYPT_OPENED -eq 1 ]]; then
+    sync || true
+    if mountpoint -q /mnt; then
+      umount -R /mnt || true
+    fi
+    close_cryptroot || printf 'Aviso: no se pudo cerrar el volumen cifrado /dev/mapper/cryptroot.\n' >&2
   fi
   if [[ $rc -ne 0 ]]; then
     if [[ $INSTALL_STARTED -eq 1 ]]; then
@@ -60,6 +72,154 @@ ask() {
     __answer=$__default
   fi
   printf -v "$__var" '%s' "$__answer"
+}
+
+close_cryptroot() {
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    if cryptsetup close cryptroot; then
+      CRYPT_OPENED=0
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+show_full_apps() {
+  local list="${DVILOS_APP_LIST:-}" script_dir catalog
+  if [[ -n $list && -r $list ]]; then
+    cat -- "$list"
+    return 0
+  fi
+  script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+  catalog="$script_dir/modules/apps-catalog.nix"
+  if [[ -r $catalog ]] && command -v nix >/dev/null 2>&1; then
+    DVILOS_CATALOG="$catalog" nix eval --impure --raw --expr '
+      let catalog = import (builtins.getEnv "DVILOS_CATALOG");
+          labels = c: builtins.filter (x: x != null) (map (a: a.label) c.apps);
+          join = sep: builtins.concatStringsSep sep;
+      in join "\n" (map (c: "  " + c.name + ":\n    " + join ", " (labels c)) catalog) + "\n"
+    '
+    return $?
+  fi
+  die "No se encuentra la lista de aplicaciones de la instalación completa."
+}
+
+choose_profile() {
+  local profile confirm_apps
+  while true; do
+    printf '\n%s=== Tipo de instalación ===%s\n\n' "$BOLD" "$RESET"
+    cat <<'MENU'
+  1) Instalación base (ligera, sin suite completa de apps)
+     Incluye el escritorio dvilOS, Firefox, Ghostty, Dolphin, Fuzzel,
+     Crystal Dock, Wi-Fi/Bluetooth, el actualizador y herramientas básicas
+     de terminal. Es el mismo entorno que estás probando en el Live.
+     Se instala más rápido y ocupa menos espacio en disco.
+
+  2) Instalación completa (con todas las apps)
+     Incluye todo lo anterior y además aplicaciones de desarrollo,
+     comunicación, ofimática, multimedia, copias de seguridad, firma
+     electrónica y virtualización. Antes de confirmar verás la lista.
+     Tarda más en instalarse y ocupa más espacio en disco.
+
+MENU
+    ask profile "Elige el tipo de instalación (1 o 2)"
+    case "$profile" in
+      1)
+        INCLUDE_APPS=false
+        PROFILE_NAME="Base (ligera, sin suite completa de apps)"
+        return 0
+        ;;
+      2)
+        printf '\n%sLa instalación completa incluye todo lo de la instalación base y, además:%s\n\n' "$BOLD" "$RESET"
+        show_full_apps
+        printf '\n'
+        while true; do
+          ask confirm_apps "1) Confirmar instalación completa, 2) Usar instalación base, 3) Volver atrás" "1"
+          case "$confirm_apps" in
+            1)
+              INCLUDE_APPS=true
+              PROFILE_NAME="Completa (con todas las apps)"
+              return 0
+              ;;
+            2)
+              INCLUDE_APPS=false
+              PROFILE_NAME="Base (ligera, sin suite completa de apps)"
+              return 0
+              ;;
+            3) break ;;
+            *) printf 'Selección no válida. Escribe 1, 2 o 3.\n' ;;
+          esac
+        done
+        ;;
+      *) printf 'Selección no válida. Escribe 1 o 2.\n' ;;
+    esac
+  done
+}
+
+choose_encryption() {
+  local answer repeat
+  printf '\n%s=== Cifrado del disco ===%s\n\n' "$BOLD" "$RESET"
+  cat <<'MENU'
+El cifrado LUKS2 protege tus datos si pierdes el equipo o te lo roban,
+de forma similar a FileVault en macOS. Tendrás que escribir una contraseña
+de cifrado cada vez que enciendas el equipo, antes de que arranque dvilOS.
+Si olvidas esa contraseña, no podrás recuperar los datos del disco.
+La partición de arranque EFI no se cifra.
+
+MENU
+  while true; do
+    ask answer "¿Quieres cifrar el disco con LUKS2? (S/n)" "S"
+    case "$answer" in
+      s|S|si|SI|Si|sí|Sí|y|Y|yes)
+        ENCRYPT=1
+        break
+        ;;
+      n|N|no|NO|No)
+        ENCRYPT=0
+        LUKS_PASSPHRASE=""
+        return 0
+        ;;
+      *) printf 'Respuesta no válida. Escribe S para cifrar o n para no cifrar.\n' ;;
+    esac
+  done
+
+  command -v cryptsetup >/dev/null 2>&1 || die "No se encuentra cryptsetup. No se ha modificado ningún disco."
+  if [[ -e /dev/mapper/cryptroot ]]; then
+    die "Ya existe un volumen abierto llamado cryptroot. Reinicia la sesión Live e inténtalo de nuevo."
+  fi
+
+  printf '\nLa contraseña de cifrado es independiente de la contraseña de tu usuario.\n'
+  printf 'Al arrancar, se usará la distribución de teclado que has elegido: %s.\n' "$KEYMAP"
+  while true; do
+    printf 'Contraseña de cifrado: '
+    IFS= read -rs LUKS_PASSPHRASE || die "Se ha cerrado la entrada. Instalación cancelada."
+    printf '\nContraseña de cifrado (repetir): '
+    IFS= read -rs repeat || die "Se ha cerrado la entrada. Instalación cancelada."
+    printf '\n'
+    if [[ -z $LUKS_PASSPHRASE ]]; then
+      printf 'La contraseña de cifrado no puede estar vacía.\n'
+    elif [[ $LUKS_PASSPHRASE != "$repeat" ]]; then
+      printf 'Las contraseñas de cifrado no coinciden. Inténtalo de nuevo.\n'
+    else
+      break
+    fi
+  done
+  repeat=""
+}
+
+create_root_filesystem() {
+  ROOT_FS="$ROOT_PART"
+  if [[ $ENCRYPT -eq 1 ]]; then
+    printf 'Creando el volumen cifrado LUKS2...\n'
+    printf '%s' "$LUKS_PASSPHRASE" | cryptsetup luksFormat --type luks2 --batch-mode --key-file=- "$ROOT_PART"
+    printf '%s' "$LUKS_PASSPHRASE" | cryptsetup open --key-file=- "$ROOT_PART" cryptroot
+    CRYPT_OPENED=1
+    LUKS_PASSPHRASE=""
+    ROOT_FS=/dev/mapper/cryptroot
+  fi
+  mkfs.ext4 -F -L dvilOS "$ROOT_FS"
 }
 
 has_control_chars() {
@@ -357,6 +517,9 @@ while true; do
   printf 'Distribución no válida. Ejemplos: es, us, gb, latam, fr.\n'
 done
 
+choose_profile
+choose_encryption
+
 ISO_VERSION=${DVILOS_ISO_VERSION:-}
 if [[ -z $ISO_VERSION && -r /etc/dvilos-version ]]; then
   ISO_VERSION=$(tr -d '[:space:]' </etc/dvilos-version)
@@ -371,7 +534,13 @@ printf 'Nombre completo:   %s\n' "$FULL_NAME"
 printf 'Zona horaria:      %s\n' "$TIMEZONE"
 printf 'Idioma y región:   %s\n' "$LOCALE"
 printf 'Teclado:           %s\n' "$KEYMAP"
-printf 'Versión:           dvilOS %s (instalación completa con todas las aplicaciones)\n\n' "${ISO_VERSION:-desconocida}"
+printf 'Versión:           dvilOS %s\n' "${ISO_VERSION:-desconocida}"
+printf 'Tipo:              %s\n' "$PROFILE_NAME"
+if [[ $ENCRYPT -eq 1 ]]; then
+  printf 'Partición raíz:    ext4 cifrada con LUKS2 (contraseña en cada arranque)\n\n'
+else
+  printf 'Partición raíz:    ext4 sin cifrar\n\n'
+fi
 printf '%sATENCIÓN: SE BORRARÁN TODOS LOS DATOS DEL DISCO %s.%s\n' "$RED" "$TARGET" "$RESET"
 printf '%sEsta acción es irreversible.%s\n\n' "$RED" "$RESET"
 
@@ -436,13 +605,13 @@ done
 [[ -b $EFI_PART && -b $ROOT_PART ]] || die "No se han detectado las nuevas particiones."
 
 mkfs.fat -F 32 -n BOOT "$EFI_PART"
-mkfs.ext4 -F -L dvilOS "$ROOT_PART"
+create_root_filesystem
 udevadm settle
 
 # The desktop may automount newly created filesystems.
 unmount_target
 mkdir -p /mnt
-mount "$ROOT_PART" /mnt
+mount "$ROOT_FS" /mnt
 mkdir -p /mnt/boot
 mount "$EFI_PART" /mnt/boot
 
@@ -451,6 +620,21 @@ nixos-generate-config --root /mnt
 install -d -m 0755 -o root -g root /mnt/etc/dvilos
 mv /mnt/etc/nixos/hardware-configuration.nix /mnt/etc/dvilos/hardware-configuration.nix
 chown root:root /mnt/etc/dvilos/hardware-configuration.nix
+if [[ $ENCRYPT -eq 1 ]]; then
+  # nixos-generate-config normally detects LUKS; add the entry if it did not.
+  if ! grep -Fq 'boot.initrd.luks.devices."cryptroot".device' /mnt/etc/dvilos/hardware-configuration.nix; then
+    LUKS_UUID=$(cryptsetup luksUUID "$ROOT_PART")
+    [[ -n $LUKS_UUID ]] || die "No se pudo obtener el UUID del volumen cifrado."
+    LUKS_UUID="$LUKS_UUID" awk '
+      /^}$/ { print "  boot.initrd.luks.devices.\"cryptroot\".device = \"/dev/disk/by-uuid/" ENVIRON["LUKS_UUID"] "\";"; }
+      { print }
+    ' /mnt/etc/dvilos/hardware-configuration.nix > /mnt/etc/dvilos/hardware-configuration.nix.tmp
+    mv /mnt/etc/dvilos/hardware-configuration.nix.tmp /mnt/etc/dvilos/hardware-configuration.nix
+    chown root:root /mnt/etc/dvilos/hardware-configuration.nix
+    grep -Fq 'boot.initrd.luks.devices."cryptroot".device' /mnt/etc/dvilos/hardware-configuration.nix \
+      || die "No se pudo configurar el desbloqueo del disco cifrado."
+  fi
+fi
 chmod 644 /mnt/etc/dvilos/hardware-configuration.nix
 rm -f /mnt/etc/nixos/configuration.nix
 rmdir /mnt/etc/nixos
@@ -464,6 +648,8 @@ cat > /mnt/etc/dvilos/local.nix <<EOF
   timezone = $(nix_string "$TIMEZONE");
   locale = $(nix_string "$LOCALE");
   keymap = $(nix_string "$KEYMAP");
+  # true: full app suite; false: base installation without the extra apps.
+  includeApps = $INCLUDE_APPS;
 }
 EOF
 chown root:root /mnt/etc/dvilos/local.nix
@@ -497,7 +683,7 @@ fi
 mount --bind /mnt/etc/dvilos /etc/dvilos
 LOCAL_BOUND=1
 
-printf '\nInstalando dvilOS completo. Esto puede tardar un rato...\n'
+printf '\nInstalando dvilOS (%s). Esto puede tardar un rato...\n' "$PROFILE_NAME"
 nixos-install --no-root-passwd --impure --flake /mnt/etc/nixos#dvilOS
 
 printf '%s:%s\n' "$USERNAME" "$PASSWORD" | nixos-enter --root /mnt -c chpasswd
@@ -513,8 +699,22 @@ fi
 
 sync
 umount -R /mnt || printf 'Aviso: no se pudo desmontar /mnt; se desmontará al reiniciar.\n' >&2
+if [[ $CRYPT_OPENED -eq 1 ]]; then
+  if ! close_cryptroot; then
+    printf 'Aviso: no se pudo cerrar el volumen cifrado; se cerrará al reiniciar.\n' >&2
+    CRYPT_OPENED=0
+  fi
+fi
 
 printf '\n%s=== dvilOS se ha instalado correctamente ===%s\n' "$BOLD" "$RESET"
+printf 'Tipo de instalación: %s\n' "$PROFILE_NAME"
+printf 'Puedes cambiar el tipo de instalación más adelante en /etc/dvilos/local.nix:\n'
+printf '  includeApps = true;  -> instalación completa con todas las apps\n'
+printf '  includeApps = false; -> instalación base\n'
+printf 'Después aplica el cambio con: sudo nixos-rebuild switch --impure --flake /etc/nixos#dvilOS\n'
+if [[ $ENCRYPT -eq 1 ]]; then
+  printf 'El disco está cifrado: dvilOS te pedirá la contraseña de cifrado en cada arranque.\n'
+fi
 printf 'Retira el pendrive USB antes de volver a arrancar el equipo.\n\n'
 ask answer "¿Quieres reiniciar ahora? (S/n)" "S"
 case "$answer" in

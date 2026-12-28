@@ -15,6 +15,9 @@
           name = "Global macOS shortcuts";
           remap = {
             "Super-space" = "Alt-space";
+            # Apple keyboard F3 (Mission Control) and F4 (Launchpad) in media mode
+            "KEY_SCALE" = "C-up";
+            "KEY_DASHBOARD" = "Alt-space";
             "Super-tab" = "Alt-tab";
             "Super-q" = "Alt-f4";
           };
@@ -32,6 +35,7 @@
             "Super-z" = "C-z";
             "Super-Shift-z" = "C-Shift-z";
             "Super-s" = "C-s";
+            "Super-d" = "C-d";
             "Super-f" = "C-f";
             "Super-w" = "C-w";
             "Super-t" = "C-t";

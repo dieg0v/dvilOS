@@ -3,10 +3,23 @@
 let
   dvilosVersion = lib.strings.trim (builtins.readFile ../VERSION);
 
+  appList = pkgs.writeText "dvilos-full-apps" (
+    lib.concatMapStrings (
+      category:
+      "  " + category.name + ":\n    "
+      + lib.concatStringsSep ", " (
+        map (app: app.label) (lib.filter (app: app.label != null) category.apps)
+      )
+      + "\n"
+    ) (import ./apps-catalog.nix)
+  );
+
   installer = pkgs.runCommand "dvilos-install" { nativeBuildInputs = [ pkgs.makeWrapper ]; } ''
     install -Dm0755 ${../files/dvilos-install.sh} $out/bin/dvilos-install
     patchShebangs $out/bin/dvilos-install
     wrapProgram $out/bin/dvilos-install \
+      --set DVILOS_APP_LIST "${appList}" \
+      --prefix PATH : "${lib.makeBinPath [ pkgs.cryptsetup ]}" \
       --set DVILOS_ISO_VERSION "${dvilosVersion}" \
       --set DVILOS_ZONEINFO "${pkgs.tzdata}/share/zoneinfo" \
       --set DVILOS_LOCALES "${localesFile}" \
@@ -25,7 +38,7 @@ let
 Type=Application
 Version=1.0
 Name=Instalar dvilOS
-Comment=Instalar dvilOS completo en el disco duro
+Comment=Instalar dvilOS en el disco duro
 Icon=dvilos
 Exec=ghostty -e sudo dvilos-install
 Terminal=false
@@ -39,7 +52,7 @@ in
     (modulesPath + "/installer/cd-dvd/installation-cd-base.nix")
   ];
 
-  # The full application set is installed only onto the target disk.
+  # The full application set is installed only onto the target disk, if selected.
   disabledModules = [ ./apps.nix ];
 
   isoImage = {
@@ -97,6 +110,7 @@ in
   environment.systemPackages = with pkgs; [
     installer
     installerDesktop
+    cryptsetup
     git
     parted
     gptfdisk

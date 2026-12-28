@@ -85,6 +85,16 @@ in
     LC_TIME = dvilosLocal.locale;
   };
   console.keyMap = dvilosLocal.keymap;
+  # Load the selected keyboard layout before the early-boot LUKS prompt.
+  console.earlySetup = true;
+  boot.initrd.availableKernelModules = [
+    "hid_apple"
+    "usbhid"
+    "ehci_pci"
+    "xhci_pci"
+    "ohci_pci"
+    "uhci_hcd"
+  ];
   services.xserver.xkb = {
     layout = dvilosLocal.keymap;
     variant = "";

@@ -151,105 +151,110 @@ let
       }
     );
 
+  includeApps = dvilosLocal.includeApps or true;
+  catalog = import ./apps-catalog.nix;
+  catalogKeys = builtins.filter (key: key != null) (
+    lib.concatMap (category: map (app: app.key or null) category.apps) catalog
+  );
 in
 {
-  # Browsers (Firefox enabled via module so autofirma-nix policies/autoconfig apply)
-  programs.firefox.enable = true;
+  config = lib.mkMerge [
+    {
+      # Firefox is included in both installation profiles.
+      programs.firefox.enable = true;
 
-  # Spanish e-signature tools (AutoFirma + Configurador FNMT with Firefox integration)
-  programs.autofirma = {
-    enable = true;
-    firefoxIntegration.enable = true;
-    # EADTrust upstream cert URLs currently fail hash verification in autofirma-nix;
-    # keep all other Spanish government CAs (FNMT-RCM, DGP/DNIe, ACCV, Izenpe, etc.).
-    truststore.package = defaultTruststore.override {
-      govTrustedCerts = builtins.filter
-        (c: !(lib.hasInfix "eadtrust" (lib.toLower c.name)))
-        defaultTruststore.govTrustedCerts;
-    };
-  };
-  systemd.services.create-autofirma-cert.serviceConfig.ExecStart =
-    lib.mkForce "${createAutofirmaCert} /etc/Autofirma";
-
-  programs.configuradorfnmt = {
-    enable = true;
-    firefoxIntegration.enable = true;
-  };
-
-  # Docker daemon + user group access
-  virtualisation.docker.enable = true;
-  users.users.${dvilosLocal.username}.extraGroups = [ "docker" "libvirtd" ];
-
-  # Virtual machines with Virt-Manager (QEMU/KVM, emulated TPM, USB redirection).
-  # OVMF firmware is available by default in recent libvirtd.
-  programs.virt-manager.enable = true;
-  virtualisation.libvirtd = {
-    enable = true;
-    qemu = {
-      package = pkgs.qemu_kvm;
-      swtpm.enable = true;
-    };
-  };
-  virtualisation.spiceUSBRedirection.enable = true;
-
-  environment.systemPackages = with pkgs; [
-    # Browsers
-    (wrapVirtioChromium {
-      pkg = google-chrome;
-      bins = [
-        "google-chrome"
-        "google-chrome-stable"
+      assertions = [
+        {
+          assertion = builtins.isBool includeApps;
+          message = "includeApps in /etc/dvilos/local.nix must be true or false.";
+        }
       ];
+    }
+    (lib.mkIf (includeApps == true) {
+    # Spanish e-signature tools (AutoFirma + Configurador FNMT with Firefox integration)
+    programs.autofirma = {
+      enable = true;
+      firefoxIntegration.enable = true;
+      # EADTrust upstream cert URLs currently fail hash verification in autofirma-nix;
+      # keep all other Spanish government CAs (FNMT-RCM, DGP/DNIe, ACCV, Izenpe, etc.).
+      truststore.package = defaultTruststore.override {
+        govTrustedCerts = builtins.filter
+          (c: !(lib.hasInfix "eadtrust" (lib.toLower c.name)))
+          defaultTruststore.govTrustedCerts;
+      };
+    };
+    systemd.services.create-autofirma-cert.serviceConfig.ExecStart =
+      lib.mkForce "${createAutofirmaCert} /etc/Autofirma";
+
+    programs.configuradorfnmt = {
+      enable = true;
+      firefoxIntegration.enable = true;
+    };
+
+    # Docker daemon + user group access
+    virtualisation.docker.enable = true;
+    users.users.${dvilosLocal.username}.extraGroups = [ "docker" "libvirtd" ];
+
+    # Virtual machines with Virt-Manager (QEMU/KVM, emulated TPM, USB redirection).
+    # OVMF firmware is available by default in recent libvirtd.
+    programs.virt-manager.enable = true;
+    virtualisation.libvirtd = {
+      enable = true;
+      qemu = {
+        package = pkgs.qemu_kvm;
+        swtpm.enable = true;
+      };
+    };
+    virtualisation.spiceUSBRedirection.enable = true;
+
+    environment.systemPackages =
+      let
+        packages = with pkgs; {
+          "google-chrome" = (wrapVirtioChromium {
+              pkg = google-chrome;
+              bins = [
+                "google-chrome"
+                "google-chrome-stable"
+              ];
+            });
+          "code-cursor" = (wrapVirtioChromium {
+              pkg = code-cursor;
+              # Keep Cursor's non-graphical CLI subcommands unchanged.
+              cliSubcommands = [
+                "agent"
+                "tunnel"
+                "login"
+                "user"
+              ];
+            });
+          "zed" = zedWrapped;
+          "docker-compose" = docker-compose;
+          "lazydocker" = lazydocker;
+          "gitnuro" = (wrapVirtioSoftwareGL { pkg = gitnuro; });
+          "filezilla" = filezilla;
+          "beekeeper-studio" = (wrapVirtioChromium { pkg = beekeeper-studio; });
+          "grok-bot" = (wrapVirtioChromium { pkg = grok-bot; });
+          "telegram-desktop" = telegram-desktop;
+          "thunderbird" = thunderbird;
+          "libreoffice-qt6" = libreoffice-qt6;
+          "hunspell" = hunspell;
+          "hunspell-es" = hunspellDicts.es_ES;
+          "okular" = kdePackages.okular;
+          "gwenview" = kdePackages.gwenview;
+          "kate" = kdePackages.kate;
+          "kcalc" = kdePackages.kcalc;
+          "ark" = kdePackages.ark;
+          "motrix" = (wrapVirtioChromium { pkg = motrix; });
+          "vorta" = vorta;
+          "borgbackup" = borgbackup;
+          "postman" = (wrapVirtioChromium { pkg = postman; });
+          "spotify" = (wrapVirtioChromium { pkg = spotify; });
+          "vlc" = vlc;
+        };
+        missing = lib.subtractLists catalogKeys (builtins.attrNames packages);
+      in
+      assert missing == [ ] || throw ("Apps missing from modules/apps-catalog.nix: " + builtins.concatStringsSep ", " missing);
+      map (key: builtins.getAttr key packages) catalogKeys;
     })
-
-
-    # Development & systems
-    (wrapVirtioChromium {
-      pkg = code-cursor;
-      # Keep Cursor's non-graphical CLI subcommands unchanged.
-      cliSubcommands = [
-        "agent"
-        "tunnel"
-        "login"
-        "user"
-      ];
-    })
-
-    zedWrapped
-    docker-compose
-    lazydocker
-    # Gitnuro renders through Compose/Skia using OpenGL (GLX).
-    (wrapVirtioSoftwareGL { pkg = gitnuro; })
-    filezilla
-    (wrapVirtioChromium { pkg = beekeeper-studio; })
-    (wrapVirtioChromium { pkg = grok-bot; })
-
-    # Communication & calendar
-    telegram-desktop
-    thunderbird
-
-    # Office & utilities
-    libreoffice-qt6
-    hunspell
-    hunspellDicts.es_ES
-    kdePackages.okular
-    kdePackages.gwenview
-    kdePackages.kate
-    kdePackages.kcalc
-    kdePackages.ark
-
-    # Downloads
-    (wrapVirtioChromium { pkg = motrix; })
-
-    # Backups (Time Machine-like)
-    vorta
-    borgbackup
-
-    # API clients
-    (wrapVirtioChromium { pkg = postman; })
-
-    # Media
-    (wrapVirtioChromium { pkg = spotify; })
-    vlc
   ];
 }

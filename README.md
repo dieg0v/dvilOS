@@ -20,6 +20,8 @@ dvilOS runs on any x86_64 PC or laptop with UEFI, and comes tuned out of the box
 
 ## Installed Applications
 
+Both installation profiles include the dvilOS desktop, Firefox, Ghostty, Dolphin, Fuzzel, Crystal Dock, Wi-Fi/Bluetooth, the updater, and basic command-line tools. The **full** profile adds the applications below; the **base** profile does not.
+
 - **Browsers**: Firefox (with AutoFirma & FNMT policies), Google Chrome
 - **Development**: Cursor, Zed, Ghostty, Docker + Docker Compose, lazydocker, Gitnuro, FileZilla, Beekeeper Studio, Postman, Grok Bot (`pkgs/grok-bot.nix`)
 - **Communication & Calendar**: Thunderbird, Telegram
@@ -100,7 +102,7 @@ sudo dd if=dvilOS-0.2.0-x86_64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 1. Insert the USB drive and boot in UEFI mode. On an **Intel MacBook**, turn on or restart the Mac while holding **Option (⌥)**, then select **EFI Boot**. On other PCs, choose the USB drive from the boot menu. Disable Secure Boot if the firmware prevents the USB from starting.
 2. The Live desktop logs in automatically. Try dvilOS and connect to Wi-Fi from the network icon in the top bar.
 3. To install, double-click **Instalar dvilOS** on the desktop, or run `sudo dvilos-install` in Ghostty.
-4. Follow the wizard to choose a disk and create your user. The installer requires you to type `SI` before **erasing the entire selected disk**. It needs an internet connection and installs the complete dvilOS system with all applications.
+4. Follow the wizard to choose a disk and create your user. The installer requires you to type `SI` before **erasing the entire selected disk**. Choose the **base** installation (the same lightweight desktop as the Live ISO) or the **full** installation (which lists all additional applications for confirmation). You can also encrypt the root partition with **LUKS2**; its passphrase is then required at every boot. The installer needs an internet connection.
 5. When installation finishes, restart the computer and remove the USB drive.
 
 ### Build the ISO
@@ -112,6 +114,12 @@ To build it locally:
 ```bash
 nix build .#nixosConfigurations.dvilOS-iso.config.system.build.isoImage
 ```
+
+## Desktop Controls
+
+- Mouse and touchpad pointer speed defaults to `0.5`, with inverted (natural) scrolling disabled. These defaults are applied once; later changes in System Settings are preserved.
+- `Cmd+D` is available to applications and no longer shows the desktop.
+- On Apple keyboards, **F3** opens Overview and **F4** opens Fuzzel.
 
 ## Repository Layout
 
@@ -145,7 +153,7 @@ sudo nixos-rebuild switch --impure --flake /etc/nixos#dvilOS
 
 Machine-specific identity and regional settings live outside this repository so the public flake stays free of usernames, passwords, and SSH keys:
 
-- `/etc/dvilos/local.nix`: sets `hostname`, `username`, `fullName`, optional public `authorizedKeys`, `timezone`, `locale`, and `keymap` (passwords are never stored in Nix files; they live only as hashes in `/etc/shadow`).
+- `/etc/dvilos/local.nix`: sets `hostname`, `username`, `fullName`, optional public `authorizedKeys`, `timezone`, `locale`, `keymap`, and `includeApps` (passwords are never stored in Nix files; they live only as hashes in `/etc/shadow`).
 - `/etc/dvilos/hardware-configuration.nix`: machine-specific disk and hardware configuration.
 
 Example `/etc/dvilos/local.nix`:
@@ -159,10 +167,11 @@ Example `/etc/dvilos/local.nix`:
   timezone = "Europe/Madrid";
   locale = "es_ES.UTF-8";
   keymap = "es";
+  includeApps = true;
 }
 ```
 
-If omitted, `timezone`, `locale`, and `keymap` default to the values shown above. `keymap` sets both the console and graphical keyboard layouts.
+If omitted, `timezone`, `locale`, and `keymap` default to the values shown above. `includeApps` defaults to `true`, so existing installations keep all applications. Set it to `false` for the base profile, or back to `true` for the full profile, then rebuild the system. `keymap` sets both the console and graphical keyboard layouts.
 
 ## Updating dvilOS
 

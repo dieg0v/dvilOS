@@ -1,0 +1,316 @@
+#!/usr/bin/env python3
+"""One-time dvilOS input, shortcut and dock defaults.
+
+Each pointer device is initialized once. Later changes made by the user in
+System Settings are preserved, including across logins and updates.
+"""
+
+import contextlib
+import fcntl
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "dvilos"
+MARKER = STATE / "migrated-input-desktop-v1"
+DEVICES = STATE / "pointer-defaults-v1.json"
+
+BUSCTL = os.environ.get("DVILOS_BUSCTL") or shutil.which("busctl") or "busctl"
+KWRITE = os.environ.get("DVILOS_KWRITE") or shutil.which("kwriteconfig6") or "kwriteconfig6"
+KREAD = os.environ.get("DVILOS_KREAD") or shutil.which("kreadconfig6") or "kreadconfig6"
+DBUS_MONITOR = os.environ.get("DVILOS_DBUS_MONITOR") or shutil.which("dbus-monitor") or "dbus-monitor"
+
+runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+os.environ.setdefault("XDG_RUNTIME_DIR", runtime)
+if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
+    os.environ["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={runtime}/bus"
+
+META_D = 0x10000000 | ord("D")
+CTRL_UP = 0x04000000 | 0x01000013
+META_W = 0x10000000 | ord("W")
+ALT_SPACE = 0x08000000 | 0x20
+# KWin maps XF86LaunchA/XF86LaunchB (Apple F3/F4) to Qt::Key_LaunchA/B.
+LAUNCH_A = 0x010000AC
+LAUNCH_B = 0x010000AD
+LAUNCH_0 = 0x010000A2
+LAUNCH_1 = 0x010000A3
+
+
+def run(args, check=True):
+    try:
+        result = subprocess.run(args, text=True, capture_output=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        if check:
+            raise
+        return None
+    if result.returncode != 0:
+        if check:
+            raise RuntimeError(f"{' '.join(args[:4])}: {result.stderr.strip()}")
+        return None
+    return result.stdout
+
+
+def dbus(dest, path, interface, method, signature="", *args, check=True):
+    cmd = [BUSCTL, "--user", "--json=short", "call", dest, path, interface, method]
+    if signature:
+        cmd += [signature, *[str(a) for a in args]]
+    out = run(cmd, check=check)
+    if out is None:
+        return None
+    out = out.strip()
+    if not out:
+        return []
+    return json.loads(out).get("data", [])
+
+
+def has_owner(name):
+    data = dbus("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                "NameHasOwner", "s", name, check=False)
+    return bool(data and data[0])
+
+
+def write(file, groups, key, value):
+    args = [KWRITE, "--file", str(CONFIG / file)]
+    for group in groups:
+        args += ["--group", str(group)]
+    args += ["--key", key]
+    if isinstance(value, bool):
+        args += ["--type", "bool", "true" if value else "false"]
+    else:
+        args += [str(value)]
+    run(args)
+
+
+def read(file, groups, key, default=""):
+    args = [KREAD, "--file", str(CONFIG / file)]
+    for group in groups:
+        args += ["--group", str(group)]
+    args += ["--key", key, "--default", default]
+    out = run(args)
+    return out[:-1] if out.endswith("\n") else out
+
+
+def unescape_group(s):
+    def repl(m):
+        token = m.group(1)
+        if token.startswith("x"):
+            return chr(int(token[1:], 16))
+        return {"s": " ", "t": "\t", "n": "\n", "r": "\r", "\\": "\\"}.get(token, token)
+    return re.sub(r"\\(x[0-9a-fA-F]{2}|.)", repl, s)
+
+
+def saved_device_groups():
+    path = CONFIG / "kcminputrc"
+    groups = []
+    if not path.is_file():
+        return groups
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        m = re.fullmatch(r"\[Libinput\]\[(\d+)\]\[(\d+)\]\[(.*)\]", line.strip())
+        if m:
+            groups.append(["Libinput", m.group(1), m.group(2), unescape_group(m.group(3))])
+    return groups
+
+
+@contextlib.contextmanager
+def locked():
+    STATE.mkdir(parents=True, exist_ok=True)
+    CONFIG.mkdir(parents=True, exist_ok=True)
+    with open(STATE / "input-desktop.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+def device_id(groups):
+    return json.dumps(groups[1:], ensure_ascii=False)
+
+
+def load_devices():
+    if DEVICES.is_file():
+        return set(json.loads(DEVICES.read_text(encoding="utf-8")))
+    return set()
+
+
+def save_devices(devices):
+    tmp = DEVICES.with_suffix(".tmp")
+    tmp.write_text(json.dumps(sorted(devices), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, DEVICES)
+
+
+def shortcut(component, action):
+    data = dbus("org.kde.kglobalaccel", "/kglobalaccel", "org.kde.KGlobalAccel",
+                "shortcut", "as", 4, component, action, "", "")
+    return list(data[0]) if data else []
+
+
+def set_shortcut(component, action, keys):
+    # SetPresent (2) | NoAutoloading (4): store exactly these keys.
+    dbus("org.kde.kglobalaccel", "/kglobalaccel", "org.kde.KGlobalAccel",
+         "setShortcut", "asaiu", 4, component, action, "", "", len(keys), *keys, 6)
+
+
+def merge(existing, additions):
+    result = [k for k in existing if k]
+    for key in additions:
+        if key not in result:
+            result.append(key)
+    return result
+
+
+def migrate_shortcuts():
+    live = has_owner("org.kde.kglobalaccel")
+    if live:
+        desktop = shortcut("kwin", "Show Desktop")
+        set_shortcut("kwin", "Show Desktop", [k for k in desktop if k and k != META_D])
+        set_shortcut("kwin", "Overview",
+                     merge(shortcut("kwin", "Overview") or [CTRL_UP, META_W], [LAUNCH_A, LAUNCH_0]))
+        set_shortcut("plasma-manager-commands.desktop", "launch-fuzzel",
+                     merge(shortcut("plasma-manager-commands.desktop", "launch-fuzzel") or [ALT_SPACE],
+                           [LAUNCH_B, LAUNCH_1]))
+        return
+
+    file = "kglobalshortcutsrc"
+
+    def update(groups, key, default, change):
+        value = read(file, groups, key, default)
+        parts = value.split(",")
+        active = [k for k in parts[0].split("\t") if k and k != "none"]
+        parts[0] = "\t".join(change(active)) or "none"
+        write(file, groups, key, ",".join(parts))
+
+    update(["kwin"], "Show Desktop", "Meta+D,Meta+D,Peek at Desktop",
+           lambda keys: [k for k in keys if k != "Meta+D"])
+    update(["kwin"], "Overview", "Ctrl+Up\tMeta+W,Meta+W,Toggle Overview",
+           lambda keys: merge(keys, ["Launch (A)", "Launch (0)"]))
+    update(["services", "plasma-manager-commands.desktop"], "launch-fuzzel", "Alt+Space",
+           lambda keys: merge(keys, ["Launch (B)", "Launch (1)"]))
+
+
+def migrate_once():
+    if MARKER.exists():
+        return
+    devices = load_devices()
+    for group in (["Mouse"], ["Touchpad"],
+                  ["Libinput", "Defaults", "Pointer"],
+                  ["Libinput", "Defaults", "Touchpad"]):
+        write("kcminputrc", group, "PointerAcceleration", "0.5")
+        write("kcminputrc", group, "NaturalScroll", False)
+
+    for group in saved_device_groups():
+        write("kcminputrc", group, "PointerAcceleration", "0.5")
+        write("kcminputrc", group, "NaturalScroll", False)
+
+    migrate_shortcuts()
+
+    # KWin reads these edge settings from [Windows], not [ScreenEdges].
+    write("kwinrc", ["Windows"], "ElectricBorderPushbackPixels", "0")
+    write("kwinrc", ["Windows"], "ElectricBorderDelay", "0")
+    write("kwinrc", ["Windows"], "ElectricBorderCooldown", "0")
+    write("kwinrc", ["Plugins"], "screenedgeEnabled", False)
+
+    if has_owner("org.kde.KWin"):
+        dbus("org.kde.KWin", "/KWin", "org.kde.KWin", "reconfigure", check=False)
+        dbus("org.kde.KWin", "/Effects", "org.kde.kwin.Effects", "unloadEffect", "s", "screenedge", check=False)
+
+    save_devices(devices)
+    MARKER.write_text("migrated\n", encoding="utf-8")
+
+
+def set_property(path, name, kind, value):
+    dbus("org.kde.KWin", path, "org.freedesktop.DBus.Properties", "Set", "ssv",
+         "org.kde.KWin.InputDevice", name, kind, value)
+
+
+def apply_devices():
+    if not has_owner("org.kde.KWin"):
+        return False
+    data = dbus("org.kde.KWin", "/org/kde/KWin/InputDevice", "org.freedesktop.DBus.Properties",
+                "Get", "ss", "org.kde.KWin.InputDeviceManager", "devicesSysNames", check=False)
+    if not data:
+        return False
+    devices = load_devices()
+    changed = False
+    try:
+        for dev in data[0]["data"]:
+            path = f"/org/kde/KWin/InputDevice/{dev}"
+            result = dbus("org.kde.KWin", path, "org.freedesktop.DBus.Properties", "GetAll",
+                          "s", "org.kde.KWin.InputDevice", check=False)
+            if not result:
+                continue
+            p = {k: v["data"] for k, v in result[0].items()}
+            if not (p.get("pointer") or p.get("touchpad")):
+                continue
+            if p.get("touch") or p.get("tabletTool") or p.get("tabletPad"):
+                continue
+            if p.get("name") == "xremap":
+                continue
+            group = ["Libinput", str(p["vendor"]), str(p["product"]), p["name"]]
+            ident = device_id(group)
+            if ident in devices:
+                continue
+            if p.get("supportsPointerAcceleration"):
+                set_property(path, "pointerAcceleration", "d", "0.5")
+                write("kcminputrc", group, "PointerAcceleration", "0.5")
+            if p.get("supportsNaturalScroll"):
+                set_property(path, "naturalScroll", "b", "false")
+                write("kcminputrc", group, "NaturalScroll", False)
+            devices.add(ident)
+            changed = True
+    finally:
+        if changed:
+            save_devices(devices)
+    return True
+
+
+def apply():
+    with locked():
+        migrate_once()
+        return apply_devices()
+
+
+def watch():
+    # Listen before the initial scan so a device connected in between is not missed.
+    monitor = subprocess.Popen(
+        [DBUS_MONITOR, "--session",
+         "type='signal',interface='org.kde.KWin.InputDeviceManager',member='deviceAdded'"],
+        stdout=subprocess.PIPE, text=True, bufsize=1,
+    )
+    try:
+        apply()
+        pending = False
+        for line in monitor.stdout:
+            if "member=deviceAdded" in line:
+                pending = True
+                continue
+            if pending and line.strip().startswith("string "):
+                pending = False
+                apply()
+    finally:
+        monitor.terminate()
+        monitor.wait()
+    return 1
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "--watch":
+        return watch()
+    if len(sys.argv) > 1 and sys.argv[1] == "--wait":
+        for _ in range(20):
+            if apply():
+                return 0
+            time.sleep(0.5)
+        return 0
+    apply()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

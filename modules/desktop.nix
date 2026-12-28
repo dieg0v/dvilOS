@@ -123,12 +123,18 @@ in
   # Graphics support (software rendering in the VM)
   hardware.graphics.enable = true;
 
-  # macOS-style trackpad defaults for real laptops/Macs
+  # Pointer and trackpad defaults for real laptops/Macs (X11 fallback;
+  # Wayland defaults are applied by the Home Manager input migration)
   services.libinput = {
     enable = true;
+    mouse = {
+      accelSpeed = "0.5";
+      naturalScrolling = false;
+    };
     touchpad = {
       tapping = true;
-      naturalScrolling = true;
+      accelSpeed = "0.5";
+      naturalScrolling = false;
       clickMethod = "clickfinger";
       disableWhileTyping = true;
       horizontalScrolling = true;

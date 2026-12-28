@@ -1,4 +1,4 @@
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, dvilosLocal, ... }:
 
 let
   hiddenLaunchers = {
@@ -62,7 +62,7 @@ let
     done
   '';
 
-  # Apply macOS-style touchpad defaults on any real laptop/Mac trackpad detected by KWin Wayland
+  # Apply touchpad gesture defaults on any real laptop/Mac trackpad detected by KWin Wayland
   applyTouchpadDefaults = pkgs.writeShellScript "dvilos-touchpad-defaults" ''
     QDBUS="${pkgs.kdePackages.qttools}/bin/qdbus"
     for _ in 1 2 3 4 5; do
@@ -81,10 +81,6 @@ let
       $QDBUS org.kde.KWin "$path" org.freedesktop.DBus.Properties.Set \
         org.kde.KWin.InputDevice tapAndDrag true >/dev/null 2>&1 || true
 
-      if [ "$($QDBUS org.kde.KWin "$path" org.kde.KWin.InputDevice.supportsNaturalScroll 2>/dev/null)" = "true" ]; then
-        $QDBUS org.kde.KWin "$path" org.freedesktop.DBus.Properties.Set \
-          org.kde.KWin.InputDevice naturalScroll true >/dev/null 2>&1 || true
-      fi
       if [ "$($QDBUS org.kde.KWin "$path" org.kde.KWin.InputDevice.supportsClickMethodClickfinger 2>/dev/null)" = "true" ]; then
         $QDBUS org.kde.KWin "$path" org.freedesktop.DBus.Properties.Set \
           org.kde.KWin.InputDevice clickMethodClickfinger true >/dev/null 2>&1 || true
@@ -112,6 +108,9 @@ let
       for name in appearance.conf panel_1.conf; do
         ${pkgs.coreutils}/bin/install -m 0644 "$defaults/$name" "$dir/$name"
       done
+      ${lib.optionalString (!(dvilosLocal.includeApps or true)) ''
+        ${pkgs.gnused}/bin/sed -i 's|^launchers=.*|launchers="org.kde.dolphin;firefox;com.mitchellh.ghostty;systemsettings"|' "$dir/panel_1.conf"
+      ''}
       ${pkgs.coreutils}/bin/ln -sfn "$defaults" "$dir/.dvilos-defaults"
     fi
   '';
@@ -135,6 +134,14 @@ let
     done
     echo "dvilOS: could not load the launch hourglass effect" >&2
     exit 1
+  '';
+
+  migrateInputDesktop = pkgs.writeShellScript "dvilos-migrate-input-desktop" ''
+    export DVILOS_BUSCTL="${pkgs.systemd}/bin/busctl"
+    export DVILOS_KWRITE="${pkgs.kdePackages.kconfig}/bin/kwriteconfig6"
+    export DVILOS_KREAD="${pkgs.kdePackages.kconfig}/bin/kreadconfig6"
+    export DVILOS_DBUS_MONITOR="${pkgs.dbus}/bin/dbus-monitor"
+    exec ${pkgs.python3}/bin/python3 ${./files/migrate-input-desktop.py} "$@"
   '';
 
   migratePlasmaDesktop = pkgs.writeShellScript "dvilos-migrate-plasma-desktop" ''
@@ -232,6 +239,7 @@ in
     keybind = super+c=copy_to_clipboard
     keybind = super+v=paste_from_clipboard
     keybind = super+a=select_all
+    keybind = super+d=new_split:right
     keybind = alt+arrow_left=esc:b
     keybind = alt+arrow_right=esc:f
     keybind = super+arrow_left=text:\x01
@@ -392,6 +400,35 @@ in
     };
   };
 
+  # One-time pointer, shortcut and screen-edge defaults for new and existing installs.
+  home.activation.migrateDvilosInputDesktop = lib.hm.dag.entryAfter [ "configure-plasma" "linkGeneration" ] ''
+    run ${migrateInputDesktop}
+  '';
+
+  xdg.configFile."systemd/user/plasma-kwin_wayland.service.d/dvilos-input-defaults.conf".text = ''
+    [Service]
+    ExecStartPre=-${migrateInputDesktop}
+  '';
+
+  # KWin has no generic default for pointer speed, so initialize each newly
+  # connected mouse or touchpad once and then leave user changes alone.
+  systemd.user.services.dvilos-pointer-defaults = {
+    Unit = {
+      Description = "Apply dvilOS defaults to newly connected mice and touchpads";
+      PartOf = [ "plasma-workspace.target" ];
+      After = [ "plasma-kwin_wayland.service" ];
+    };
+    Service = {
+      Type = "simple";
+      ExecStart = "${migrateInputDesktop} --watch";
+      Restart = "on-failure";
+      RestartSec = 2;
+    };
+    Install = {
+      WantedBy = [ "plasma-workspace.target" ];
+    };
+  };
+
   # Seed initial dvilOS Plasma panel & solid #45596e wallpaper once on fresh installs
   systemd.user.services.dvilos-plasma-seed = {
     Unit = {
@@ -456,26 +493,12 @@ in
       };
     };
 
-    # Natural scrolling (macOS direction), including UTM virtual pointer devices
-    input.mice = [
-      {
-        name = "QEMU QEMU USB Tablet";
-        vendorId = "0627";
-        productId = "0001";
-        naturalScroll = true;
-      }
-      {
-        name = "QEMU QEMU USB Mouse";
-        vendorId = "0627";
-        productId = "0001";
-        naturalScroll = true;
-      }
-    ];
-
     # Alt+Space (Cmd+Space arrives as Alt+Space via xremap) opens Fuzzel
     hotkeys.commands."launch-fuzzel" = {
       name = "Spotlight (Fuzzel)";
       key = "Alt+Space";
+      # Apple F4 (Launchpad); xremap also maps it to Alt+Space.
+      keys = [ "Launch (B)" "Launch (1)" ];
       command = "fuzzel";
     };
 
@@ -489,7 +512,8 @@ in
       plasmashell."activate application launcher" = "Alt+F1";
       # macOS Mission Control and virtual desktop switching (works in UTM too)
       kwin = {
-        "Overview" = [ "Ctrl+Up" "Meta+W" ];
+        "Show Desktop" = [ ]; # Free Cmd+D for applications.
+        "Overview" = [ "Ctrl+Up" "Meta+W" "Launch (A)" "Launch (0)" ];
         "Switch One Desktop to the Left" = [ "Ctrl+Left" "Meta+Ctrl+Left" ];
         "Switch One Desktop to the Right" = [ "Ctrl+Right" "Meta+Ctrl+Right" ];
       };
@@ -549,11 +573,21 @@ in
       kwinrc.Plugins = {
         blurEnabled = false;
         dviloshourglassEnabled = true;
+        screenedgeEnabled = false;
         startupfeedbackEnabled = false;
         slidingpopupsEnabled = true;
         overviewEnabled = true;
       };
-      kcminputrc.Mouse = { NaturalScroll = true; cursorTheme = "dvilOS-cursors"; cursorSize = 24; };
+      # Reveal the auto-hidden dock as soon as the pointer reaches the edge.
+      # KWin reads these keys from [Windows] (legacy location).
+      kwinrc.Windows = {
+        ElectricBorderPushbackPixels = 0;
+        ElectricBorderDelay = 0;
+        ElectricBorderCooldown = 0;
+      };
+
+      # Pointer speed and scrolling are initialized once by migrate-input-desktop.py.
+      kcminputrc.Mouse = { cursorTheme = "dvilOS-cursors"; cursorSize = 24; };
     };
   };
 }
