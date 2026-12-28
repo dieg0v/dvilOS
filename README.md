@@ -34,6 +34,65 @@ dvilOS runs on any x86_64 PC or laptop with UEFI, and comes tuned out of the box
 - **Broadcom Wi-Fi**: redistributable firmware for `brcmfmac` (e.g. MacBook Pro 2017 A1708) and the `broadcom-sta` (`wl`) driver for BCM4360 Macs (e.g. MacBook Air 2015).
 - **Bluetooth**: enabled by default and powered on at boot; Plasma 6 includes BlueDevil for the tray applet and device management.
 
+## Live ISO and Installation
+
+Download the latest available `dvilOS-<version>-x86_64.iso` and its `.sha256` file from [GitHub Releases](https://github.com/dieg0v/dvilOS/releases). The Live ISO boots directly into the dvilOS desktop so you can try it without changing your disk.
+
+Optionally verify the download before flashing:
+
+- **macOS**: run `shasum -a 256 dvilOS-<version>-x86_64.iso` and compare the result with the `.sha256` file.
+- **Windows (PowerShell)**: run `Get-FileHash .\dvilOS-<version>-x86_64.iso -Algorithm SHA256` and compare the result.
+- **Linux**: run `sha256sum -c dvilOS-<version>-x86_64.iso.sha256`.
+
+**Warning:** flashing the ISO erases the USB drive. Double-check which drive you select. The examples below use version 0.2.0; replace the filename with the version you downloaded.
+
+### macOS
+
+- **BalenaEtcher**: open [BalenaEtcher](https://etcher.balena.io/), choose **Flash from file**, select the ISO, choose the USB drive, and click **Flash!**.
+- **Terminal**: identify the USB drive, then write the image to the whole disk (replace `diskN` with the actual disk number):
+
+```bash
+diskutil list
+diskutil unmountDisk /dev/diskN
+sudo dd if=dvilOS-0.2.0-x86_64.iso of=/dev/rdiskN bs=4m status=progress
+diskutil eject /dev/diskN
+```
+
+### Windows
+
+- **BalenaEtcher**: select the ISO and the USB drive, then click **Flash!**.
+- **Rufus**: select the USB drive and the ISO, click **Start**, and choose **Write in DD Image mode** when prompted.
+- **Ventoy**: install [Ventoy](https://www.ventoy.net/) on the USB drive, then copy the ISO file onto the Ventoy data partition.
+
+### Linux
+
+- **BalenaEtcher**: select the ISO and the USB drive, then click **Flash!**.
+- **GNOME Disks**: select the USB drive, open the drive menu (⋮), choose **Restore Disk Image…**, and select the ISO.
+- **Terminal**: find the USB drive with `lsblk`, unmount any mounted partitions on it, and write to the whole disk (replace `sdX`; do not add a partition number):
+
+```bash
+lsblk
+sudo dd if=dvilOS-0.2.0-x86_64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+```
+
+### Boot and Install
+
+1. Insert the USB drive and boot in UEFI mode. On an **Intel MacBook**, turn on or restart the Mac while holding **Option (⌥)**, then select **EFI Boot**. On other PCs, choose the USB drive from the boot menu. Disable Secure Boot if the firmware prevents the USB from starting.
+2. The Live desktop logs in automatically. Try dvilOS and connect to Wi-Fi from the network icon in the top bar.
+3. To install, double-click **Instalar dvilOS** on the desktop, or run `sudo dvilos-install` in Ghostty.
+4. Follow the wizard to choose a disk and create your user. The installer requires you to type `SI` before **erasing the entire selected disk**. It needs an internet connection and installs the complete dvilOS system with all applications.
+5. When installation finishes, restart the computer and remove the USB drive.
+
+### Build the ISO
+
+GitHub Actions builds and attaches the Live ISO to the corresponding GitHub Release whenever a `v*` tag is pushed. It can also be started manually from the **Release Live ISO** workflow. ISO files are retained for the three newest releases that contain them; older releases and their tags remain available.
+
+To build it locally:
+
+```bash
+nix build .#nixosConfigurations.dvilOS-iso.config.system.build.isoImage
+```
+
 ## Repository Layout
 
 ```text
@@ -46,6 +105,7 @@ dvilOS runs on any x86_64 PC or laptop with UEFI, and comes tuned out of the box
 │   ├── desktop.nix            # Plasma 6, SDDM theme, PipeWire, fonts, Ghostty software-GL wrapper
 │   ├── keyboard.nix           # macOS-style xremap keybindings
 │   ├── hardware-mac.nix       # Broadcom Wi-Fi drivers, redistributable firmware, and Bluetooth
+│   ├── iso.nix              # Live desktop ISO
 │   └── apps.nix               # Desktop, dev, office, Docker, and Spanish e-signature tools
 ├── pkgs/
 │   ├── dvilos-cursors.nix     # Custom cursor theme with retro rotating hourglass busy cursor

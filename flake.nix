@@ -45,6 +45,12 @@
       if builtins.pathExists hardwarePath
       then hardwarePath
       else ./hardware-configuration.nix;
+    liveLocal = defaultLocal // {
+      hostname = "dvilOS";
+      username = "dvilos";
+      fullName = "dvilOS Live";
+      authorizedKeys = [ ];
+    };
   in
   {
     nixosConfigurations.dvilOS = nixpkgs.lib.nixosSystem {
@@ -63,6 +69,24 @@
           home-manager.extraSpecialArgs = { inherit dvilosLocal; };
           home-manager.sharedModules = [ plasma-manager.homeModules.plasma-manager ];
           home-manager.users.${dvilosLocal.username} = import ./home.nix;
+        }
+      ];
+    };
+    nixosConfigurations.dvilOS-iso = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      specialArgs = { dvilosLocal = liveLocal; };
+      modules = [
+        ./configuration.nix
+        ./modules/iso.nix
+        xremap-flake.nixosModules.default
+        home-manager.nixosModules.home-manager
+        {
+          home-manager.useGlobalPkgs = true;
+          home-manager.useUserPackages = true;
+          home-manager.backupFileExtension = "backup";
+          home-manager.extraSpecialArgs = { dvilosLocal = liveLocal; };
+          home-manager.sharedModules = [ plasma-manager.homeModules.plasma-manager ];
+          home-manager.users.dvilos = import ./home.nix;
         }
       ];
     };
