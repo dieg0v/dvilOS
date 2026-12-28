@@ -1,6 +1,9 @@
-{ lib, pkgs, autofirma-nix, dvilosLocal, ... }:
+{ lib, pkgs, autofirma-nix, dvilosLocal, dvilosAppsPins ? { }, baseNixpkgsRev ? null, ... }:
 
 let
+  appsPins = import ./apps-pins.nix { inherit lib pkgs dvilosAppsPins baseNixpkgsRev; };
+  pkgsForModule = id: appsPins.pkgsFor "module:${id}";
+  zedPkg = (pkgsForModule "zed").zed-editor;
   grok-bot = pkgs.callPackage ../pkgs/grok-bot.nix { };
   defaultTruststore = autofirma-nix.packages.${pkgs.stdenv.hostPlatform.system}.autofirma-truststore;
   # Avoid ShellCheck SIGILL under QEMU/UTM when writeShellApplication runs checkPhase
@@ -20,12 +23,12 @@ let
       export LIBGL_ALWAYS_SOFTWARE="''${LIBGL_ALWAYS_SOFTWARE-1}"
     fi
 
-    exec ${pkgs.zed-editor}/bin/zeditor "$@"
+    exec ${zedPkg}/bin/zeditor "$@"
   '';
 
   zedWrapped = pkgs.symlinkJoin {
-    name = "zed-editor-${pkgs.zed-editor.version}-dvilos";
-    paths = [ pkgs.zed-editor ];
+    name = "zed-editor-${zedPkg.version}-dvilos";
+    paths = [ zedPkg ];
     postBuild = ''
       rm $out/bin/zeditor
       ln -s ${zedLauncher} $out/bin/zeditor
@@ -39,7 +42,7 @@ let
             "$target" > "$f"
       done
     '';
-    meta = pkgs.zed-editor.meta;
+    meta = zedPkg.meta;
   };
   virtioGpuDetection = import ../pkgs/virtio-gpu-detection.nix pkgs;
 
@@ -161,6 +164,7 @@ in
     {
       # Firefox is optional and selectable via dvilOS Store (still included in the Live ISO).
       programs.firefox.enable = has "firefox";
+      programs.firefox.package = lib.mkIf (has "firefox") (pkgsForModule "firefox").firefox;
 
       assertions = [
         {
@@ -207,6 +211,7 @@ in
     # Virtual machines with Virt-Manager (QEMU/KVM, emulated TPM, USB redirection).
     # OVMF firmware is available by default in recent libvirtd.
     programs.virt-manager.enable = true;
+    programs.virt-manager.package = (pkgsForModule "virt-manager").virt-manager;
     virtualisation.libvirtd = {
       enable = true;
       qemu = {
@@ -220,16 +225,16 @@ in
     (lib.mkIf (selection.selected != [ ]) {
     environment.systemPackages =
       let
-        packages = with pkgs; {
+        packages = {
           "google-chrome" = (wrapVirtioChromium {
-              pkg = google-chrome;
+              pkg = (pkgsForModule "chrome").google-chrome;
               bins = [
                 "google-chrome"
                 "google-chrome-stable"
               ];
             });
           "code-cursor" = (wrapVirtioChromium {
-              pkg = code-cursor;
+              pkg = (pkgsForModule "cursor").code-cursor;
               # Keep Cursor's non-graphical CLI subcommands unchanged.
               cliSubcommands = [
                 "agent"
@@ -239,28 +244,28 @@ in
               ];
             });
           "zed" = zedWrapped;
-          "docker-compose" = docker-compose;
-          "lazydocker" = lazydocker;
-          "gitnuro" = (wrapVirtioSoftwareGL { pkg = gitnuro; });
-          "filezilla" = filezilla;
-          "beekeeper-studio" = (wrapVirtioChromium { pkg = beekeeper-studio; });
+          "docker-compose" = (pkgsForModule "docker").docker-compose;
+          "lazydocker" = (pkgsForModule "docker").lazydocker;
+          "gitnuro" = (wrapVirtioSoftwareGL { pkg = (pkgsForModule "gitnuro").gitnuro; });
+          "filezilla" = (pkgsForModule "filezilla").filezilla;
+          "beekeeper-studio" = (wrapVirtioChromium { pkg = (pkgsForModule "beekeeper-studio").beekeeper-studio; });
           "grok-bot" = (wrapVirtioChromium { pkg = grok-bot; });
-          "telegram-desktop" = telegram-desktop;
-          "thunderbird" = thunderbird;
-          "libreoffice-qt6" = libreoffice-qt6;
-          "hunspell" = hunspell;
-          "hunspell-es" = hunspellDicts.es_ES;
-          "okular" = kdePackages.okular;
-          "gwenview" = kdePackages.gwenview;
-          "kate" = kdePackages.kate;
-          "kcalc" = kdePackages.kcalc;
-          "ark" = kdePackages.ark;
-          "motrix" = (wrapVirtioChromium { pkg = motrix; });
-          "vorta" = vorta;
-          "borgbackup" = borgbackup;
-          "postman" = (wrapVirtioChromium { pkg = postman; });
-          "spotify" = (wrapVirtioChromium { pkg = spotify; });
-          "vlc" = vlc;
+          "telegram-desktop" = (pkgsForModule "telegram").telegram-desktop;
+          "thunderbird" = (pkgsForModule "thunderbird").thunderbird;
+          "libreoffice-qt6" = (pkgsForModule "libreoffice").libreoffice-qt6;
+          "hunspell" = (pkgsForModule "libreoffice").hunspell;
+          "hunspell-es" = (pkgsForModule "libreoffice").hunspellDicts.es_ES;
+          "okular" = (pkgsForModule "kde-utilities").kdePackages.okular;
+          "gwenview" = (pkgsForModule "kde-utilities").kdePackages.gwenview;
+          "kate" = (pkgsForModule "kde-utilities").kdePackages.kate;
+          "kcalc" = (pkgsForModule "kde-utilities").kdePackages.kcalc;
+          "ark" = (pkgsForModule "kde-utilities").kdePackages.ark;
+          "motrix" = (wrapVirtioChromium { pkg = (pkgsForModule "motrix").motrix; });
+          "vorta" = (pkgsForModule "vorta").vorta;
+          "borgbackup" = (pkgsForModule "vorta").borgbackup;
+          "postman" = (wrapVirtioChromium { pkg = (pkgsForModule "postman").postman; });
+          "spotify" = (wrapVirtioChromium { pkg = (pkgsForModule "spotify").spotify; });
+          "vlc" = (pkgsForModule "vlc").vlc;
         };
         missing = lib.subtractLists catalogKeys (builtins.attrNames packages);
       in

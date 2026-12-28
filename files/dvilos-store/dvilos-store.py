@@ -25,12 +25,15 @@ from PyQt6.QtWidgets import (
     QApplication,
     QButtonGroup,
     QDialog,
+    QFileDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
     QLayout,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QMainWindow,
     QMessageBox,
     QPlainTextEdit,
@@ -42,6 +45,21 @@ from PyQt6.QtWidgets import (
     QStackedWidget,
     QVBoxLayout,
     QWidget,
+)
+
+from dvilos_store_pins import (
+    PINS_PATH,
+    UPDATES_CACHE_FILE,
+    attr_for_app_key,
+    effective_pin_for,
+    eval_versions_for_pin,
+    fetch_latest_unstable_rev,
+    is_valid_pin,
+    load_apps_pins,
+    now_iso,
+    prefetch_nixpkgs_rev,
+    read_base_nixpkgs_pin,
+    validate_pins_data,
 )
 
 CATALOG_URL = "https://raw.githubusercontent.com/dieg0v/dvilOS-store/main/catalog.json"
@@ -133,6 +151,60 @@ UI_TRANSLATIONS: dict[str, dict[str, str]] = {
     "{name} removed successfully.": {"en": "{name} removed successfully.", "es": "{name} se ha quitado correctamente."},
     "Could not prepare changes for {name}: {err}": {"en": "Could not prepare changes for {name}: {err}", "es": "No se pudieron preparar los cambios para {name}: {err}"},
     "Wait for the current and queued application changes to finish before closing dvilOS Store.": {"en": "Wait for the current and queued application changes to finish before closing dvilOS Store.", "es": "Espera a que terminen los cambios de aplicaciones actuales y en cola antes de cerrar dvilOS Store."},
+    "Updates": {"en": "Updates", "es": "Actualizaciones"},
+    "Updates ({count})": {"en": "Updates ({count})", "es": "Actualizaciones ({count})"},
+    "Check for updates": {"en": "Check for updates", "es": "Buscar actualizaciones"},
+    "Update all": {"en": "Update all", "es": "Actualizar todo"},
+    "Checking for updates…": {"en": "Checking for updates…", "es": "Buscando actualizaciones…"},
+    "All applications are up to date.": {"en": "All applications are up to date.", "es": "Todas las aplicaciones están actualizadas."},
+    "1 update available.": {"en": "1 update available.", "es": "1 actualización disponible."},
+    "{count} updates available.": {"en": "{count} updates available.", "es": "{count} actualizaciones disponibles."},
+    'Click "Check for updates" to check if newer versions are available.': {"en": 'Click "Check for updates" to check if newer versions are available.', "es": "Pulsa «Buscar actualizaciones» para comprobar si hay versiones nuevas."},
+    "No updatable applications installed.": {"en": "No updatable applications installed.", "es": "No hay aplicaciones actualizables instaladas."},
+    "Could not check for updates: {err}": {"en": "Could not check for updates: {err}", "es": "No se pudieron buscar actualizaciones: {err}"},
+    "Keep this version": {"en": "Keep this version", "es": "Mantener esta versión"},
+    "Release hold": {"en": "Release hold", "es": "Quitar retención"},
+    "Choose version": {"en": "Choose version", "es": "Elegir versión"},
+    "Held": {"en": "Held", "es": "Retenida"},
+    "Auto-held": {"en": "Auto-held", "es": "Retenida automáticamente"},
+    "{current} (held, {available} available)": {"en": "{current} (held, {available} available)", "es": "{current} (retenida, disponible {available})"},
+    "{current} (held)": {"en": "{current} (held)", "es": "{current} (retenida)"},
+    "{current} — Up to date": {"en": "{current} — Up to date", "es": "{current} — Actualizada"},
+    "{current} → {available}": {"en": "{current} → {available}", "es": "{current} → {available}"},
+    "Update all applications?": {"en": "Update all applications?", "es": "¿Actualizar todas las aplicaciones?"},
+    "Update {count} application(s) to the latest Nixpkgs commit? Held applications will stay on their current version.": {"en": "Update {count} application(s) to the latest Nixpkgs commit? Held applications will stay on their current version.", "es": "¿Actualizar {count} aplicación(es) al último commit de Nixpkgs? Las aplicaciones retenidas mantendrán su versión actual."},
+    "Updating applications…": {"en": "Updating applications…", "es": "Actualizando aplicaciones…"},
+    "Applications updated successfully.": {"en": "Applications updated successfully.", "es": "Aplicaciones actualizadas correctamente."},
+    "{name} could not be updated and stays on {version}.": {"en": "{name} could not be updated and stays on {version}.", "es": "{name} no se pudo actualizar, se queda en {version}."},
+    "Other applications were updated successfully.": {"en": "Other applications were updated successfully.", "es": "El resto de aplicaciones se actualizaron correctamente."},
+    "Holding {name}…": {"en": "Holding {name}…", "es": "Reteniendo {name}…"},
+    "Releasing hold on {name}…": {"en": "Releasing hold on {name}…", "es": "Quitando retención de {name}…"},
+    "Changing version of {name}…": {"en": "Changing version of {name}…", "es": "Cambiando versión de {name}…"},
+    "{name} is now held at version {version}.": {"en": "{name} is now held at version {version}.", "es": "{name} se mantiene en la versión {version}."},
+    "Hold removed from {name}.": {"en": "Hold removed from {name}.", "es": "Se quitó la retención de {name}."},
+    "Version of {name} updated.": {"en": "Version of {name} updated.", "es": "Versión de {name} actualizada."},
+    "Choose version for {name}": {"en": "Choose version for {name}", "es": "Elegir versión para {name}"},
+    "Select one of the previously used Nixpkgs commits for {name}:": {"en": "Select one of the previously used Nixpkgs commits for {name}:", "es": "Selecciona uno de los commits de Nixpkgs usados anteriormente para {name}:"},
+    "Apply version": {"en": "Apply version", "es": "Aplicar versión"},
+    "No previous commits recorded in history yet.": {"en": "No previous commits recorded in history yet.", "es": "Todavía no hay commits anteriores registrados en el historial."},
+    "(current)": {"en": "(current)", "es": "(actual)"},
+    "Latest available": {"en": "Latest available", "es": "Última disponible"},
+    "Export apps…": {"en": "Export apps…", "es": "Exportar apps…"},
+    "Import apps…": {"en": "Import apps…", "es": "Importar apps…"},
+    "Export installed applications": {"en": "Export installed applications", "es": "Exportar aplicaciones instaladas"},
+    "Import applications": {"en": "Import applications", "es": "Importar aplicaciones"},
+    "dvilOS Apps (*.json)": {"en": "dvilOS Apps (*.json)", "es": "Apps de dvilOS (*.json)"},
+    "Applications exported to {path}.": {"en": "Applications exported to {path}.", "es": "Aplicaciones exportadas a {path}."},
+    "Could not export applications: {err}": {"en": "Could not export applications: {err}", "es": "No se pudieron exportar las aplicaciones: {err}"},
+    "Invalid export file: {err}": {"en": "Invalid export file: {err}", "es": "Archivo de exportación no válido: {err}"},
+    "Import applications?": {"en": "Import applications?", "es": "¿Importar aplicaciones?"},
+    "This will replace your installed Store applications ({apps} apps, {holds} held) and rebuild the system.": {"en": "This will replace your installed Store applications ({apps} apps, {holds} held) and rebuild the system.", "es": "Esto reemplazará tus aplicaciones instaladas de la tienda ({apps} apps, {holds} retenidas) y reconstruirá el sistema."},
+    "Import": {"en": "Import", "es": "Importar"},
+    "Importing applications…": {"en": "Importing applications…", "es": "Importando aplicaciones…"},
+    "Applications imported successfully.": {"en": "Applications imported successfully.", "es": "Aplicaciones importadas correctamente."},
+    "Unknown version": {"en": "Unknown version", "es": "Versión desconocida"},
+    "Commit {rev}": {"en": "Commit {rev}", "es": "Commit {rev}"},
+    "Apps pin: {rev}": {"en": "Apps pin: {rev}", "es": "Pin de apps: {rev}"},
 }
 
 
@@ -793,6 +865,178 @@ class CategoryFlowLayout(QLayout):
         return y + line_height - rect.y()
 
 
+
+class UpdateCheckThread(QThread):
+    done = pyqtSignal(dict)
+    failed = pyqtSignal(str)
+
+    def __init__(
+        self,
+        installed_apps: list[dict[str, Any]],
+        pins: dict[str, Any],
+        base_pin: dict[str, str] | None,
+    ) -> None:
+        super().__init__()
+        self.installed_apps = installed_apps
+        self.pins = pins
+        self.base_pin = base_pin
+
+    def run(self) -> None:
+        try:
+            latest_rev = fetch_latest_unstable_rev(timeout=15.0)
+            latest_pin = prefetch_nixpkgs_rev(latest_rev, timeout=240)
+
+            # Group installed apps by their current effective pin
+            by_pin: dict[str, tuple[dict[str, str], dict[str, str]]] = {}
+            app_pin_map: dict[str, tuple[dict[str, str] | None, dict[str, Any] | None]] = {}
+            all_attrs: dict[str, str] = {}
+
+            for app in self.installed_apps:
+                key = app["key"]
+                attr = app["attr"]
+                all_attrs[key] = attr
+                eff_pin, hold = effective_pin_for(self.pins, key, self.base_pin)
+                app_pin_map[key] = (eff_pin, hold)
+                if eff_pin is not None:
+                    rev = eff_pin["rev"]
+                    if rev not in by_pin:
+                        by_pin[rev] = (eff_pin, {})
+                    by_pin[rev][1][key] = attr
+
+            current_versions: dict[str, str | None] = {}
+            for _rev, (pin, attrs) in by_pin.items():
+                current_versions.update(eval_versions_for_pin(pin, attrs, timeout=90))
+
+            if latest_pin["rev"] in by_pin and set(by_pin[latest_pin["rev"]][1].keys()) == set(all_attrs.keys()):
+                latest_versions = dict(current_versions)
+            else:
+                latest_versions = eval_versions_for_pin(latest_pin, all_attrs, timeout=90)
+
+            rows: list[dict[str, Any]] = []
+            available_count = 0
+            for app in self.installed_apps:
+                key = app["key"]
+                eff_pin, hold = app_pin_map.get(key, (None, None))
+                cur_ver = current_versions.get(key) or (hold.get("version") if hold else None)
+                lat_ver = latest_versions.get(key)
+                has_update = bool(cur_ver and lat_ver and cur_ver != lat_ver)
+                if has_update and not hold:
+                    available_count += 1
+                rows.append({
+                    "key": key,
+                    "name": app["name"],
+                    "attr": app["attr"],
+                    "icon": app.get("icon"),
+                    "currentVersion": cur_ver or "",
+                    "latestVersion": lat_ver or "",
+                    "currentPin": eff_pin,
+                    "hold": hold,
+                    "hasUpdate": has_update,
+                })
+
+            checked_at = now_iso()
+            result = {
+                "latestPin": latest_pin,
+                "rows": rows,
+                "availableCount": available_count,
+                "checkedAt": checked_at,
+                "latestVersions": {k: v for k, v in latest_versions.items() if v},
+                "currentVersions": {k: v for k, v in current_versions.items() if v},
+            }
+            try:
+                UPDATES_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+                UPDATES_CACHE_FILE.write_text(
+                    json.dumps(
+                        {
+                            "availableCount": available_count,
+                            "checkedAt": checked_at,
+                            "latestRev": latest_pin["rev"],
+                            "apps": [
+                                {
+                                    "key": r["key"],
+                                    "name": r["name"],
+                                    "currentVersion": r["currentVersion"],
+                                    "latestVersion": r["latestVersion"],
+                                }
+                                for r in rows
+                                if r["hasUpdate"] and not r["hold"]
+                            ],
+                        },
+                        indent=2,
+                        ensure_ascii=False,
+                    ),
+                    encoding="utf-8",
+                )
+            except OSError:
+                pass
+            self.done.emit(result)
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
+class ChooseVersionDialog(QDialog):
+    def __init__(
+        self,
+        app_name: str,
+        app_key: str,
+        current_rev: str | None,
+        entries: list[dict[str, Any]],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(tr("Choose version for {name}", name=app_name))
+        self.resize(520, 360)
+        self.selected_entry: dict[str, Any] | None = None
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(12)
+
+        lbl = QLabel(tr("Select one of the previously used Nixpkgs commits for {name}:", name=app_name))
+        lbl.setWordWrap(True)
+        lbl.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(lbl)
+
+        self.list_widget = QListWidget()
+        self.list_widget.setAlternatingRowColors(True)
+        for entry in entries:
+            rev = entry["rev"]
+            ver = (entry.get("versions") or {}).get(app_key) or entry.get("version") or tr("Unknown version")
+            date_str = str(entry.get("date") or "")[:16].replace("T", " ")
+            tag = f" {tr('(current)')}" if current_rev and rev == current_rev else ""
+            extra = f" — {entry['label']}" if entry.get("label") else ""
+            text = f"{ver}   ·   {rev[:8]}"
+            if date_str:
+                text += f" ({date_str})"
+            text += f"{extra}{tag}"
+            item = QListWidgetItem(text)
+            item.setData(Qt.ItemDataRole.UserRole, entry)
+            self.list_widget.addItem(item)
+            if current_rev and rev == current_rev:
+                self.list_widget.setCurrentItem(item)
+        if self.list_widget.currentRow() < 0 and self.list_widget.count() > 0:
+            self.list_widget.setCurrentRow(0)
+        layout.addWidget(self.list_widget, 1)
+
+        btns = QHBoxLayout()
+        btns.addStretch(1)
+        cancel_btn = QPushButton(tr("Cancel"))
+        cancel_btn.clicked.connect(self.reject)
+        btns.addWidget(cancel_btn)
+        apply_btn = QPushButton(tr("Apply version"))
+        apply_btn.setObjectName("primaryBtn")
+        apply_btn.clicked.connect(self._accept_selected)
+        apply_btn.setEnabled(self.list_widget.count() > 0)
+        btns.addWidget(apply_btn)
+        layout.addLayout(btns)
+
+    def _accept_selected(self) -> None:
+        item = self.list_widget.currentItem()
+        if item is not None:
+            self.selected_entry = item.data(Qt.ItemDataRole.UserRole)
+            self.accept()
+
+
 class StoreWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
@@ -806,6 +1050,14 @@ class StoreWindow(QMainWindow):
         self.catalog_categories: dict[str, Any] = {}
         self.active_modules: set[str] = set()
         self.extra_packages: set[str] = set()
+        self.apps_pins: dict[str, Any] = load_apps_pins()
+        self.base_nixpkgs_pin: dict[str, str] | None = read_base_nixpkgs_pin()
+        self.update_check_thread: UpdateCheckThread | None = None
+        self.update_rows: list[dict[str, Any]] = []
+        self.latest_nixpkgs_pin: dict[str, str] | None = None
+        self.latest_versions: dict[str, str] = {}
+        self.updates_checked = False
+        self.updates_available_count = 0
         self.selected_category: str | None = None
         self.nixpkgs_results: list[dict[str, str]] = []
 
@@ -870,8 +1122,9 @@ class StoreWindow(QMainWindow):
 
         self.btn_tab_catalog = QPushButton(tr("Catalog"))
         self.btn_tab_installed = QPushButton(tr("Installed apps"))
+        self.btn_tab_updates = QPushButton(tr("Updates"))
         self.btn_tab_nixpkgs = QPushButton(tr("Nixpkgs (Advanced)"))
-        for idx, btn in enumerate((self.btn_tab_catalog, self.btn_tab_installed, self.btn_tab_nixpkgs)):
+        for idx, btn in enumerate((self.btn_tab_catalog, self.btn_tab_installed, self.btn_tab_updates, self.btn_tab_nixpkgs)):
             btn.setCheckable(True)
             btn.setObjectName("segBtn")
             self.tab_group.addButton(btn, idx)
@@ -892,7 +1145,7 @@ class StoreWindow(QMainWindow):
 
         self.refresh_btn = QPushButton(tr("Refresh"))
         self.refresh_btn.setObjectName("secondaryBtn")
-        self.refresh_btn.clicked.connect(lambda: self.refresh_catalog(silent=False))
+        self.refresh_btn.clicked.connect(self._on_refresh_clicked)
         hl.addWidget(self.refresh_btn)
         self.header_icon = icon_lbl
         self.header_title = title
@@ -951,6 +1204,23 @@ class StoreWindow(QMainWindow):
         p1l.setContentsMargins(20, 14, 20, 14)
         p1l.setSpacing(10)
 
+        inst_top = QHBoxLayout()
+        inst_top.setSpacing(8)
+        self.installed_pin_lbl = QLabel("")
+        self.installed_pin_lbl.setObjectName("mutedText")
+        inst_top.addWidget(self.installed_pin_lbl)
+        inst_top.addStretch(1)
+        self.export_apps_btn = QPushButton(tr("Export apps…"))
+        self.export_apps_btn.setObjectName("secondaryBtn")
+        self.export_apps_btn.clicked.connect(self._export_apps)
+        inst_top.addWidget(self.export_apps_btn)
+        self.import_apps_btn = QPushButton(tr("Import apps…"))
+        self.import_apps_btn.setObjectName("secondaryBtn")
+        self.import_apps_btn.setEnabled(not self.live_mode)
+        self.import_apps_btn.clicked.connect(self._import_apps)
+        inst_top.addWidget(self.import_apps_btn)
+        p1l.addLayout(inst_top)
+
         self.installed_scroll = QScrollArea()
         self.installed_scroll.setWidgetResizable(True)
         self.installed_scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -961,6 +1231,51 @@ class StoreWindow(QMainWindow):
         self.installed_scroll.setWidget(self.installed_container)
         p1l.addWidget(self.installed_scroll, 1)
         self.stack.addWidget(p1)
+
+        p_upd = QWidget()
+        p_updl = QVBoxLayout(p_upd)
+        p_updl.setContentsMargins(20, 14, 20, 14)
+        p_updl.setSpacing(12)
+
+        upd_top = QHBoxLayout()
+        upd_top.setSpacing(10)
+        self.updates_status_lbl = QLabel(
+            tr('Click "Check for updates" to check if newer versions are available.')
+        )
+        self.updates_status_lbl.setObjectName("mutedText")
+        self.updates_status_lbl.setWordWrap(True)
+        self.updates_status_lbl.setTextFormat(Qt.TextFormat.PlainText)
+        upd_top.addWidget(self.updates_status_lbl, 1)
+
+        self.check_updates_btn = QPushButton(tr("Check for updates"))
+        self.check_updates_btn.setObjectName("secondaryBtn")
+        self.check_updates_btn.clicked.connect(lambda: self.check_for_updates(silent=False))
+        upd_top.addWidget(self.check_updates_btn)
+
+        self.update_all_btn = QPushButton(tr("Update all"))
+        self.update_all_btn.setObjectName("primaryBtn")
+        self.update_all_btn.setEnabled(False)
+        self.update_all_btn.clicked.connect(self._request_update_all)
+        upd_top.addWidget(self.update_all_btn)
+        p_updl.addLayout(upd_top)
+
+        self.updates_progress = QProgressBar()
+        self.updates_progress.setRange(0, 0)
+        self.updates_progress.setTextVisible(False)
+        self.updates_progress.setFixedHeight(6)
+        self.updates_progress.hide()
+        p_updl.addWidget(self.updates_progress)
+
+        self.updates_scroll = QScrollArea()
+        self.updates_scroll.setWidgetResizable(True)
+        self.updates_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.updates_container = QWidget()
+        self.updates_list_layout = QVBoxLayout(self.updates_container)
+        self.updates_list_layout.setContentsMargins(0, 0, 6, 0)
+        self.updates_list_layout.setSpacing(10)
+        self.updates_scroll.setWidget(self.updates_container)
+        p_updl.addWidget(self.updates_scroll, 1)
+        self.stack.addWidget(p_upd)
 
         p2 = QWidget()
         p2l = QVBoxLayout(p2)
@@ -1224,6 +1539,8 @@ class StoreWindow(QMainWindow):
         self._sync_header()
         if idx == 0:
             QTimer.singleShot(0, self._sync_catalog_columns)
+        elif idx == 2 and not self.updates_checked and self.update_check_thread is None:
+            self.check_for_updates(silent=True)
 
     def _load_initial_catalog(self) -> None:
         paths = [CACHE_FILE, fallback_catalog_path()]
@@ -1271,6 +1588,8 @@ class StoreWindow(QMainWindow):
 
     def _reload_installed(self) -> None:
         self.active_modules, self.extra_packages = load_installed_state()
+        self.apps_pins = load_apps_pins()
+        self.base_nixpkgs_pin = read_base_nixpkgs_pin()
 
     def _show_offline_dialog(self) -> None:
         if self._closing or getattr(self, "_offline_dialog_open", False):
@@ -1287,6 +1606,12 @@ class StoreWindow(QMainWindow):
         self._set_status(tr(OFFLINE_MESSAGE))
         self._show_offline_dialog()
         return False
+
+    def _on_refresh_clicked(self) -> None:
+        if self.stack.currentIndex() == 2:
+            self.check_for_updates(silent=False)
+        else:
+            self.refresh_catalog(silent=False)
 
     def refresh_catalog(self, silent: bool = False) -> None:
         if self.fetch_thread and self.fetch_thread.isRunning():
@@ -1479,6 +1804,16 @@ class StoreWindow(QMainWindow):
     def _job_action_text(self, job: StoreJob) -> str:
         if job.action == "install":
             return tr("Installing {name}…", name=job.name)
+        if job.action == "update_all":
+            return tr("Updating applications…")
+        if job.action == "hold":
+            return tr("Holding {name}…", name=job.name)
+        if job.action == "unhold":
+            return tr("Releasing hold on {name}…", name=job.name)
+        if job.action == "choose_version":
+            return tr("Changing version of {name}…", name=job.name)
+        if job.action == "import":
+            return tr("Importing applications…")
         return tr("Removing {name}…", name=job.name)
 
     def _update_job_status(self) -> None:
@@ -1512,7 +1847,10 @@ class StoreWindow(QMainWindow):
 
     def _start_job(self, job: StoreJob) -> None:
         self.active_job = job
-        if job.action == "install" and not has_internet_connection():
+        needs_net = job.action in ("install", "update_all", "import", "choose_version") or (
+            job.action == "unhold" and not job.plan.get("skipRebuild")
+        )
+        if needs_net and not has_internet_connection():
             self._finish_job(job, 1, start_error=tr(OFFLINE_MESSAGE))
             return
         previous = self.log_dialog is not None and bool(self.log_dialog.log.toPlainText())
@@ -1585,8 +1923,36 @@ class StoreWindow(QMainWindow):
         elif start_error:
             message = start_error
         elif code == 0:
+            apply_result: dict[str, Any] = {}
+            for line in reversed(job.output.splitlines()):
+                if line.startswith("DVILOS_APPLY_RESULT:"):
+                    try:
+                        apply_result = json.loads(line[len("DVILOS_APPLY_RESULT:"):])
+                    except ValueError:
+                        pass
+                    break
             if job.action == "install":
                 message = tr("{name} installed successfully.", name=job.name)
+            elif job.action == "update_all":
+                auto_held = apply_result.get("autoHeld") or []
+                if auto_held:
+                    parts = [
+                        tr("{name} could not be updated and stays on {version}.", name=item.get("name", ""), version=item.get("version") or "?")
+                        for item in auto_held
+                    ]
+                    message = " ".join(parts)
+                    QTimer.singleShot(0, lambda p=parts: self._show_auto_hold_dialog(p))
+                else:
+                    message = tr("Applications updated successfully.")
+            elif job.action == "hold":
+                ver = job.plan.get("_metaVersion") or "?"
+                message = tr("{name} is now held at version {version}.", name=job.name, version=ver)
+            elif job.action == "unhold":
+                message = tr("Hold removed from {name}.", name=job.name)
+            elif job.action == "choose_version":
+                message = tr("Version of {name} updated.", name=job.name)
+            elif job.action == "import":
+                message = tr("Applications imported successfully.")
             else:
                 message = tr("{name} removed successfully.", name=job.name)
         elif code in (126, 127):
@@ -1603,6 +1969,8 @@ class StoreWindow(QMainWindow):
         self.active_job = None
         try:
             self._reload_installed()
+            if code == 0 and job.action in ("update_all", "hold", "unhold", "choose_version", "import", "install", "remove"):
+                self._sync_update_rows_after_change(job.action)
         finally:
             self.footer_lbl.setText(message)
             if self.job_queue and not self._closing:
@@ -2121,14 +2489,655 @@ class StoreWindow(QMainWindow):
     def _render_all(self) -> None:
         scrolls = [
             (area.verticalScrollBar(), area.verticalScrollBar().value())
-            for area in (self.catalog_scroll, self.installed_scroll, self.nix_scroll)
+            for area in (self.catalog_scroll, self.installed_scroll, self.updates_scroll, self.nix_scroll)
         ]
         self._render_categories()
         self._render_catalog_list()
         self._render_installed_list()
+        self._render_updates_list()
         self._render_nixpkgs_list()
         for bar, value in scrolls:
             bar.setValue(value)
+
+
+    def _installed_updatable_apps(self) -> list[dict[str, Any]]:
+        apps: list[dict[str, Any]] = []
+        seen_keys: set[str] = set()
+        catalog_attrs: set[str] = set()
+
+        for app in self.catalog_apps:
+            if app.get("attr"):
+                catalog_attrs.add(str(app["attr"]))
+            if not self._is_catalog_app_installed(app):
+                continue
+            mod = app.get("moduleId")
+            attr = app.get("attr")
+            app_type = app.get("type", "nixpkgs")
+            key = f"module:{mod}" if app_type == "module" and mod else (f"package:{attr}" if attr else None)
+            if not key or key in seen_keys:
+                continue
+            nix_attr = attr_for_app_key(key)
+            if not nix_attr:
+                continue
+            seen_keys.add(key)
+            apps.append({
+                "key": key,
+                "name": resolve_text(app.get("name", app.get("id", "")), detect_locale()),
+                "attr": nix_attr,
+                "icon": app.get("icon"),
+            })
+
+        for attr in sorted(self.extra_packages - catalog_attrs):
+            key = f"package:{attr}"
+            if key in seen_keys:
+                continue
+            nix_attr = attr_for_app_key(key)
+            if not nix_attr:
+                continue
+            seen_keys.add(key)
+            apps.append({
+                "key": key,
+                "name": attr,
+                "attr": nix_attr,
+                "icon": "package-x-generic",
+            })
+        return apps
+
+    def _update_tab_badge(self) -> None:
+        if self.updates_available_count > 0:
+            self.btn_tab_updates.setText(tr("Updates ({count})", count=self.updates_available_count))
+        else:
+            self.btn_tab_updates.setText(tr("Updates"))
+
+    def check_for_updates(self, silent: bool = False) -> None:
+        if self.update_check_thread is not None:
+            return
+        if not has_internet_connection():
+            if not silent:
+                self._show_offline_dialog()
+            self.updates_status_lbl.setText(tr(OFFLINE_MESSAGE))
+            return
+        installed = self._installed_updatable_apps()
+        if not installed:
+            self.updates_checked = True
+            self.update_rows = []
+            self.updates_available_count = 0
+            self._update_tab_badge()
+            self.updates_status_lbl.setText(tr("No updatable applications installed."))
+            self._render_updates_list()
+            return
+        self.check_updates_btn.setEnabled(False)
+        self.update_all_btn.setEnabled(False)
+        self.updates_progress.show()
+        self.updates_status_lbl.setText(tr("Checking for updates…"))
+        thread = UpdateCheckThread(installed, self.apps_pins, self.base_nixpkgs_pin)
+        thread.done.connect(self._on_updates_checked)
+        thread.failed.connect(lambda err, s=silent: self._on_updates_failed(err, s))
+        self.update_check_thread = thread
+        thread.start()
+
+    def _on_updates_checked(self, data: dict[str, Any]) -> None:
+        self.update_check_thread = None
+        self.updates_progress.hide()
+        self.check_updates_btn.setEnabled(True)
+        self.updates_checked = True
+        self.latest_nixpkgs_pin = data.get("latestPin")
+        self.latest_versions = data.get("latestVersions") or {}
+        self.update_rows = data.get("rows") or []
+        self.updates_available_count = int(data.get("availableCount") or 0)
+        self._update_tab_badge()
+        if self.updates_available_count == 0:
+            self.updates_status_lbl.setText(tr("All applications are up to date."))
+        elif self.updates_available_count == 1:
+            self.updates_status_lbl.setText(tr("1 update available."))
+        else:
+            self.updates_status_lbl.setText(tr("{count} updates available.", count=self.updates_available_count))
+        self._render_updates_list()
+
+    def _on_updates_failed(self, err: str, silent: bool) -> None:
+        self.update_check_thread = None
+        self.updates_progress.hide()
+        self.check_updates_btn.setEnabled(True)
+        if failure_is_offline(err):
+            self.updates_status_lbl.setText(tr(OFFLINE_MESSAGE))
+            if not silent:
+                self._show_offline_dialog()
+        else:
+            self.updates_status_lbl.setText(tr("Could not check for updates: {err}", err=err))
+
+    def _sync_update_rows_after_change(self, action: str) -> None:
+        if not self.update_rows:
+            return
+        holds = self.apps_pins.get("holds") or {}
+        installed_keys = {a["key"] for a in self._installed_updatable_apps()}
+        new_rows: list[dict[str, Any]] = []
+        avail = 0
+        for row in self.update_rows:
+            key = row["key"]
+            if key not in installed_keys:
+                continue
+            eff_pin, hold = effective_pin_for(self.apps_pins, key, self.base_nixpkgs_pin)
+            row = dict(row)
+            row["currentPin"] = eff_pin
+            row["hold"] = hold
+            if eff_pin and self.latest_nixpkgs_pin and eff_pin["rev"] == self.latest_nixpkgs_pin["rev"]:
+                row["currentVersion"] = row["latestVersion"] or row["currentVersion"]
+            elif hold and hold.get("version"):
+                row["currentVersion"] = hold["version"]
+            row["hasUpdate"] = bool(
+                row["currentVersion"]
+                and row["latestVersion"]
+                and row["currentVersion"] != row["latestVersion"]
+            )
+            if row["hasUpdate"] and not hold:
+                avail += 1
+            new_rows.append(row)
+        self.update_rows = new_rows
+        self.updates_available_count = avail
+        self._update_tab_badge()
+        if self.updates_checked:
+            if avail == 0:
+                self.updates_status_lbl.setText(tr("All applications are up to date."))
+            elif avail == 1:
+                self.updates_status_lbl.setText(tr("1 update available."))
+            else:
+                self.updates_status_lbl.setText(tr("{count} updates available.", count=avail))
+        try:
+            UPDATES_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            UPDATES_CACHE_FILE.write_text(
+                json.dumps(
+                    {
+                        "availableCount": avail,
+                        "checkedAt": now_iso(),
+                        "latestRev": (self.latest_nixpkgs_pin or {}).get("rev", ""),
+                        "apps": [
+                            {
+                                "key": r["key"],
+                                "name": r["name"],
+                                "currentVersion": r["currentVersion"],
+                                "latestVersion": r["latestVersion"],
+                            }
+                            for r in new_rows
+                            if r["hasUpdate"] and not r["hold"]
+                        ],
+                    },
+                    indent=2,
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
+        if action in ("import", "choose_version"):
+            self.updates_checked = False
+
+    def _show_auto_hold_dialog(self, lines: list[str]) -> None:
+        dialog = QMessageBox(self)
+        dialog.setIcon(QMessageBox.Icon.Warning)
+        dialog.setWindowTitle(tr("dvilOS Store"))
+        dialog.setTextFormat(Qt.TextFormat.PlainText)
+        dialog.setText("\n".join(lines))
+        dialog.setInformativeText(tr("Other applications were updated successfully."))
+        dialog.setStandardButtons(QMessageBox.StandardButton.Ok)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def _request_update_all(self) -> None:
+        if self.live_mode or self._closing or self._confirming or self.active_job is not None:
+            return
+        if not is_valid_pin(self.latest_nixpkgs_pin):
+            return
+        if not self._require_network():
+            return
+        updatable = [
+            r for r in self.update_rows
+            if r["hasUpdate"] and (not r["hold"] or r["hold"].get("reason") == "auto")
+        ]
+        if not updatable:
+            return
+        dialog = QMessageBox(self)
+        dialog.setIcon(QMessageBox.Icon.Question)
+        dialog.setWindowTitle(tr("Update all applications?"))
+        dialog.setTextFormat(Qt.TextFormat.PlainText)
+        dialog.setText(tr("Update all applications?"))
+        dialog.setInformativeText(
+            tr(
+                "Update {count} application(s) to the latest Nixpkgs commit? Held applications will stay on their current version.",
+                count=len(updatable),
+            )
+        )
+        confirm_btn = dialog.addButton(tr("Update all"), QMessageBox.ButtonRole.AcceptRole)
+        cancel_btn = dialog.addButton(tr("Cancel"), QMessageBox.ButtonRole.RejectRole)
+        dialog.setDefaultButton(confirm_btn)
+        dialog.setEscapeButton(cancel_btn)
+        self._confirming = True
+        try:
+            dialog.exec()
+            confirmed = dialog.clickedButton() is confirm_btn
+        finally:
+            self._confirming = False
+            dialog.deleteLater()
+        if not confirmed or self.live_mode or self._closing:
+            return
+
+        # Record current pin in history before moving forward, and also record the new pin
+        candidates = []
+        current_versions: dict[str, str] = {}
+        for r in self.update_rows:
+            if r["currentVersion"]:
+                current_versions[r["key"]] = r["currentVersion"]
+            hold = r.get("hold")
+            if hold and hold.get("reason") == "manual":
+                continue
+            prev_pin = r.get("currentPin") or self.base_nixpkgs_pin
+            if is_valid_pin(prev_pin):
+                candidates.append({
+                    "key": r["key"],
+                    "name": r["name"],
+                    "attr": r["attr"],
+                    "prevPin": prev_pin,
+                    "prevVersion": r.get("currentVersion") or "",
+                })
+
+        # Ensure the previous default nixpkgs commit is also preserved in history
+        prev_default = self.apps_pins.get("nixpkgs") or self.base_nixpkgs_pin
+        pins_copy = json.loads(json.dumps(self.apps_pins))
+        if is_valid_pin(prev_default):
+            from dvilos_store_pins import record_history_entry
+            record_history_entry(pins_copy, prev_default["rev"], prev_default["sha256"], current_versions)
+
+        plan = self._empty_plan()
+        plan["pinsUpdate"] = {
+            "setNixpkgs": self.latest_nixpkgs_pin,
+            "clearAutoHolds": True,
+            "recordHistory": {
+                "rev": self.latest_nixpkgs_pin["rev"],
+                "sha256": self.latest_nixpkgs_pin["sha256"],
+                "date": now_iso(),
+                "versions": self.latest_versions,
+            },
+            "autoHoldOnFailure": True,
+            "autoHoldCandidates": candidates,
+        }
+        # Preserve previous history entry too if this is the first update
+        if is_valid_pin(prev_default) and not any(
+            h.get("rev") == prev_default["rev"] for h in (self.apps_pins.get("history") or [])
+        ):
+            # Seed history with prev_default before adding latest
+            pins_copy["nixpkgs"] = self.latest_nixpkgs_pin
+            # Clear auto holds in pins_copy
+            for k in [k for k, v in list(pins_copy.get("holds", {}).items()) if v.get("reason") == "auto"]:
+                pins_copy["holds"].pop(k, None)
+            from dvilos_store_pins import record_history_entry
+            record_history_entry(
+                pins_copy,
+                self.latest_nixpkgs_pin["rev"],
+                self.latest_nixpkgs_pin["sha256"],
+                self.latest_versions,
+            )
+            plan["pinsUpdate"] = {
+                "replacePins": pins_copy,
+                "setNixpkgs": self.latest_nixpkgs_pin,
+                "autoHoldOnFailure": True,
+                "autoHoldCandidates": candidates,
+            }
+
+        job = StoreJob("updates:all", tr("Updates"), "update_all", plan, {"updates:all"})
+        self._enqueue_job(job)
+
+    def _toggle_hold_app(self, row: dict[str, Any]) -> None:
+        if self.live_mode or self._closing or self.active_job is not None:
+            return
+        key = row["key"]
+        name = row["name"]
+        hold = row.get("hold")
+        eff_pin = row.get("currentPin") or self.apps_pins.get("nixpkgs") or self.base_nixpkgs_pin
+        if not is_valid_pin(eff_pin):
+            return
+
+        plan = self._empty_plan()
+        if hold:
+            # Releasing hold: rebuild only if held rev differs from current default nixpkgs rev
+            default_pin = self.apps_pins.get("nixpkgs") or self.base_nixpkgs_pin
+            same_rev = bool(default_pin and hold["rev"] == default_pin["rev"])
+            if not same_rev and not self._require_network():
+                return
+            plan["pinsUpdate"] = {"removeHolds": [key]}
+            plan["skipRebuild"] = same_rev
+            job = StoreJob(f"unhold:{key}", name, "unhold", plan, {key, f"unhold:{key}"})
+        else:
+            cur_ver = row.get("currentVersion") or ""
+            plan["_metaVersion"] = cur_ver or eff_pin["rev"][:8]
+            plan["pinsUpdate"] = {
+                "setHolds": {
+                    key: {
+                        "rev": eff_pin["rev"],
+                        "sha256": eff_pin["sha256"],
+                        "reason": "manual",
+                        "pinnedAt": now_iso(),
+                        "version": cur_ver,
+                    }
+                },
+                "recordHistory": {
+                    "rev": eff_pin["rev"],
+                    "sha256": eff_pin["sha256"],
+                    "date": now_iso(),
+                    "versions": {key: cur_ver} if cur_ver else {},
+                },
+            }
+            # App is already running on eff_pin, so holding it requires no rebuild!
+            plan["skipRebuild"] = True
+            job = StoreJob(f"hold:{key}", name, "hold", plan, {key, f"hold:{key}"})
+        self._enqueue_job(job)
+
+    def _choose_version_for_app(self, row: dict[str, Any]) -> None:
+        if self.live_mode or self._closing or self.active_job is not None:
+            return
+        key = row["key"]
+        name = row["name"]
+        hold = row.get("hold")
+        if not hold:
+            return
+
+        entries: list[dict[str, Any]] = []
+        seen_revs: set[str] = set()
+
+        def add_entry(pin: dict[str, str] | None, date_str: str = "", versions: dict[str, str] | None = None, label: str = "") -> None:
+            if not is_valid_pin(pin) or pin["rev"] in seen_revs:
+                return
+            seen_revs.add(pin["rev"])
+            entries.append({
+                "rev": pin["rev"],
+                "sha256": pin["sha256"],
+                "date": date_str,
+                "versions": versions or {},
+                "label": label,
+            })
+
+        if is_valid_pin(self.latest_nixpkgs_pin):
+            add_entry(
+                self.latest_nixpkgs_pin,
+                now_iso(),
+                {key: row.get("latestVersion") or ""} if row.get("latestVersion") else {},
+                tr("Latest available"),
+            )
+        for h in self.apps_pins.get("history") or []:
+            add_entry(h, str(h.get("date") or ""), h.get("versions") or {})
+        if is_valid_pin(self.apps_pins.get("nixpkgs")):
+            add_entry(self.apps_pins["nixpkgs"], "", {})
+        if is_valid_pin(self.base_nixpkgs_pin):
+            add_entry(self.base_nixpkgs_pin, "", {}, "dvilOS base")
+
+        if not entries:
+            QMessageBox.information(self, tr("Choose version for {name}", name=name), tr("No previous commits recorded in history yet."))
+            return
+
+        dlg = ChooseVersionDialog(name, key, hold["rev"], entries, self)
+        if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.selected_entry:
+            dlg.deleteLater()
+            return
+        chosen = dlg.selected_entry
+        dlg.deleteLater()
+        if chosen["rev"] == hold["rev"]:
+            return
+        if not self._require_network():
+            return
+
+        chosen_ver = (chosen.get("versions") or {}).get(key) or ""
+        plan = self._empty_plan()
+        plan["pinsUpdate"] = {
+            "setHolds": {
+                key: {
+                    "rev": chosen["rev"],
+                    "sha256": chosen["sha256"],
+                    "reason": "manual",
+                    "pinnedAt": now_iso(),
+                    "version": chosen_ver,
+                }
+            },
+            "recordHistory": {
+                "rev": chosen["rev"],
+                "sha256": chosen["sha256"],
+                "date": chosen.get("date") or now_iso(),
+                "versions": {key: chosen_ver} if chosen_ver else {},
+            },
+        }
+        job = StoreJob(f"version:{key}", name, "choose_version", plan, {key, f"version:{key}"})
+        self._enqueue_job(job)
+
+    def _export_apps(self) -> None:
+        default_path = str(Path.home() / "dvilos-apps.json")
+        file_path, _ = QFileDialog.getSaveFileName(
+            self,
+            tr("Export installed applications"),
+            default_path,
+            tr("dvilOS Apps (*.json)"),
+        )
+        if not file_path:
+            return
+        try:
+            pins_export = json.loads(json.dumps(self.apps_pins))
+            if not is_valid_pin(pins_export.get("nixpkgs")) and is_valid_pin(self.base_nixpkgs_pin):
+                pins_export["nixpkgs"] = dict(self.base_nixpkgs_pin)
+            dvilos_ver = ""
+            ver_file = Path("/etc/dvilos-version")
+            if ver_file.exists():
+                dvilos_ver = ver_file.read_text(encoding="utf-8").strip()
+            payload = {
+                "format": "dvilos-apps-export",
+                "version": 1,
+                "exportedAt": now_iso(),
+                "dvilosVersion": dvilos_ver,
+                "selectedApps": sorted(self.active_modules),
+                "extraPackages": sorted(self.extra_packages),
+                "pins": pins_export,
+            }
+            Path(file_path).write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            self._set_status(tr("Applications exported to {path}.", path=file_path))
+        except Exception as exc:
+            QMessageBox.warning(self, tr("dvilOS Store"), tr("Could not export applications: {err}", err=str(exc)))
+
+    def _import_apps(self) -> None:
+        if self.live_mode or self._closing or self._confirming or self.active_job is not None:
+            return
+        file_path, _ = QFileDialog.getOpenFileName(
+            self,
+            tr("Import applications"),
+            str(Path.home()),
+            tr("dvilOS Apps (*.json)"),
+        )
+        if not file_path:
+            return
+        try:
+            raw = json.loads(Path(file_path).read_text(encoding="utf-8"))
+            if not isinstance(raw, dict) or raw.get("format") != "dvilos-apps-export":
+                raise ValueError("Missing dvilos-apps-export format header.")
+            sel = raw.get("selectedApps", [])
+            extra = raw.get("extraPackages", [])
+            if not isinstance(sel, list) or not isinstance(extra, list):
+                raise ValueError("selectedApps and extraPackages must be lists.")
+            pins = validate_pins_data(raw.get("pins") or {})
+        except Exception as exc:
+            QMessageBox.warning(self, tr("dvilOS Store"), tr("Invalid export file: {err}", err=str(exc)))
+            return
+
+        if not self._require_network():
+            return
+
+        app_count = len(sel) + len(extra)
+        hold_count = len(pins.get("holds") or {})
+        dialog = QMessageBox(self)
+        dialog.setIcon(QMessageBox.Icon.Question)
+        dialog.setWindowTitle(tr("Import applications?"))
+        dialog.setTextFormat(Qt.TextFormat.PlainText)
+        dialog.setText(tr("Import applications?"))
+        dialog.setInformativeText(
+            tr(
+                "This will replace your installed Store applications ({apps} apps, {holds} held) and rebuild the system.",
+                apps=app_count,
+                holds=hold_count,
+            )
+        )
+        confirm_btn = dialog.addButton(tr("Import"), QMessageBox.ButtonRole.AcceptRole)
+        cancel_btn = dialog.addButton(tr("Cancel"), QMessageBox.ButtonRole.RejectRole)
+        dialog.setDefaultButton(cancel_btn)
+        dialog.setEscapeButton(cancel_btn)
+        self._confirming = True
+        try:
+            dialog.exec()
+            confirmed = dialog.clickedButton() is confirm_btn
+        finally:
+            self._confirming = False
+            dialog.deleteLater()
+        if not confirmed or self.live_mode or self._closing:
+            return
+
+        plan = self._empty_plan()
+        plan["replaceSelection"] = {
+            "selectedApps": [str(x) for x in sel],
+            "extraPackages": [str(x) for x in extra],
+        }
+        plan["pinsUpdate"] = {"replacePins": pins}
+        job = StoreJob("import:apps", tr("Import"), "import", plan, {"import:apps"})
+        self._enqueue_job(job)
+
+    def _render_updates_list(self) -> None:
+        # Update installed tab pin indicator
+        eff_default = self.apps_pins.get("nixpkgs") or self.base_nixpkgs_pin
+        if is_valid_pin(eff_default):
+            self.installed_pin_lbl.setText(tr("Apps pin: {rev}", rev=eff_default["rev"][:8]))
+        else:
+            self.installed_pin_lbl.setText("")
+
+        self._clear_layout(self.updates_list_layout)
+        has_auto_held = any(
+            (r.get("hold") or {}).get("reason") == "auto" and r.get("hasUpdate")
+            for r in self.update_rows
+        )
+        can_update_all = (
+            not self.live_mode
+            and self.active_job is None
+            and self.update_check_thread is None
+            and is_valid_pin(self.latest_nixpkgs_pin)
+            and (self.updates_available_count > 0 or has_auto_held)
+        )
+        self.update_all_btn.setEnabled(can_update_all)
+        self.import_apps_btn.setEnabled(not self.live_mode and self.active_job is None)
+
+        rows = self.update_rows
+        if not rows and not self.updates_checked:
+            # Show installed apps with their current hold status even before checking online
+            installed = self._installed_updatable_apps()
+            rows = []
+            for app in installed:
+                eff_pin, hold = effective_pin_for(self.apps_pins, app["key"], self.base_nixpkgs_pin)
+                rows.append({
+                    "key": app["key"],
+                    "name": app["name"],
+                    "attr": app["attr"],
+                    "icon": app.get("icon"),
+                    "currentVersion": (hold.get("version") if hold else "") or "",
+                    "latestVersion": "",
+                    "currentPin": eff_pin,
+                    "hold": hold,
+                    "hasUpdate": False,
+                })
+
+        if not rows:
+            empty = QLabel(tr("No updatable applications installed."))
+            empty.setObjectName("mutedText")
+            empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.updates_list_layout.addWidget(empty)
+            self.updates_list_layout.addStretch(1)
+            return
+
+        # Sort: updatable (unheld) first, then held with update, then held, then up-to-date
+        def sort_key(r: dict[str, Any]) -> tuple[int, str]:
+            hold = r.get("hold")
+            if r.get("hasUpdate") and not hold:
+                bucket = 0
+            elif r.get("hasUpdate") and hold:
+                bucket = 1
+            elif hold:
+                bucket = 2
+            else:
+                bucket = 3
+            return (bucket, r["name"].lower())
+
+        busy = self.active_job is not None
+        for row in sorted(rows, key=sort_key):
+            card = QFrame()
+            card.setObjectName("card")
+            cl = QHBoxLayout(card)
+            cl.setContentsMargins(14, 12, 14, 12)
+            cl.setSpacing(12)
+
+            ic = QLabel()
+            ic.setPixmap(resolve_icon(row.get("icon")).pixmap(QSize(36, 36)))
+            ic.setFixedSize(40, 40)
+            ic.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            cl.addWidget(ic)
+
+            info = QVBoxLayout()
+            info.setSpacing(3)
+            top_row = QHBoxLayout()
+            top_row.setSpacing(8)
+            name_lbl = QLabel(row["name"])
+            name_lbl.setObjectName("cardTitle")
+            name_lbl.setTextFormat(Qt.TextFormat.PlainText)
+            top_row.addWidget(name_lbl)
+
+            hold = row.get("hold")
+            if hold:
+                badge = QLabel(tr("Auto-held") if hold.get("reason") == "auto" else tr("Held"))
+                badge.setObjectName("installedBadge")
+                top_row.addWidget(badge)
+            top_row.addStretch(1)
+            info.addLayout(top_row)
+
+            cur = row.get("currentVersion") or ""
+            lat = row.get("latestVersion") or ""
+            if hold and row.get("hasUpdate") and cur and lat:
+                subtitle = tr("{current} (held, {available} available)", current=cur, available=lat)
+            elif hold and cur:
+                subtitle = tr("{current} (held)", current=cur)
+            elif hold and row.get("currentPin"):
+                subtitle = tr("{current} (held)", current=row["currentPin"]["rev"][:8])
+            elif row.get("hasUpdate") and cur and lat:
+                subtitle = tr("{current} → {available}", current=cur, available=lat)
+            elif cur:
+                subtitle = tr("{current} — Up to date", current=cur)
+            elif row.get("currentPin"):
+                subtitle = tr("Commit {rev}", rev=row["currentPin"]["rev"][:8])
+            else:
+                subtitle = ""
+
+            sub_lbl = QLabel(subtitle)
+            sub_lbl.setObjectName("cardDesc")
+            sub_lbl.setTextFormat(Qt.TextFormat.PlainText)
+            info.addWidget(sub_lbl)
+            cl.addLayout(info, 1)
+
+            actions = QHBoxLayout()
+            actions.setSpacing(8)
+
+            if hold:
+                choose_btn = QPushButton(tr("Choose version"))
+                choose_btn.setObjectName("secondaryBtn")
+                choose_btn.setEnabled(not self.live_mode and not busy)
+                choose_btn.clicked.connect(lambda _=False, r=row: self._choose_version_for_app(r))
+                actions.addWidget(choose_btn)
+
+            hold_btn = QPushButton(tr("Release hold") if hold else tr("Keep this version"))
+            hold_btn.setObjectName("secondaryBtn")
+            hold_btn.setEnabled(not self.live_mode and not busy)
+            hold_btn.clicked.connect(lambda _=False, r=row: self._toggle_hold_app(r))
+            actions.addWidget(hold_btn)
+
+            cl.addLayout(actions)
+            self.updates_list_layout.addWidget(card)
+
+        self.updates_list_layout.addStretch(1)
 
     def _cancel_nix_search(self) -> None:
         if self.search_thread is not None:
@@ -2254,6 +3263,9 @@ def main() -> int:
     app.setApplicationName("dvilOS Store")
     app.setDesktopFileName("org.dvilos.store")
     win = StoreWindow()
+    if "--updates" in sys.argv[1:]:
+        win.btn_tab_updates.setChecked(True)
+        win._on_tab_changed(2)
     win.show()
     return app.exec()
 

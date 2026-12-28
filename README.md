@@ -37,6 +37,8 @@ All additional applications — including Firefox on fresh installations — are
 - **Media**: Spotify, VLC
 - **Virtualization**: Virt-Manager with libvirt, QEMU/KVM, swtpm, and SPICE USB redirection
 
+dvilOS Store also manages **independent application updates** via its **Updates** tab: Store apps use a machine-local Nixpkgs pin in `/etc/dvilos/apps-pins.json` instead of the base OS release pin, so OS upgrades never force app version changes. You can update all apps at once, manually hold individual apps on their current version (apps that fail to build are held automatically so the rest still update), pick a previously used Nixpkgs commit for any held app, and export/import your app set and pins between machines.
+
 ## Hardware
 
 - **Broadcom Wi-Fi**: redistributable firmware for `brcmfmac` (e.g. MacBook Pro 2017 A1708) and the `broadcom-sta` (`wl`) driver for BCM4360 Macs (e.g. MacBook Air 2015).
@@ -162,6 +164,7 @@ Machine-specific identity and regional settings live outside this repository so 
 
 - `/etc/dvilos/local.nix`: sets `hostname`, `username`, `fullName`, optional public `authorizedKeys`, `timezone`, `locale`, `keymap`, `includeApps`, `selectedApps`, and `extraPackages` (passwords are never stored in Nix files; they live only as hashes in `/etc/shadow`).
 - `/etc/dvilos/hardware-configuration.nix`: machine-specific disk and hardware configuration.
+- `/etc/dvilos/apps-pins.json`: machine-local Nixpkgs pin, per-app holds, and commit history managed by dvilOS Store (absent on fresh installs, which default to the release's own Nixpkgs).
 
 Example `/etc/dvilos/local.nix`:
 
@@ -184,7 +187,7 @@ If omitted, `timezone`, `locale`, and `keymap` default to the values shown above
 
 `selectedApps` takes precedence over `includeApps` and installs only the listed catalog applications (including `firefox`) on top of the base system and `dvilOS Store`. The available IDs are defined in `modules/apps-catalog.nix`; an empty list installs no additional catalog applications. If `selectedApps` is omitted, `includeApps` controls the installation as before (defaulting to `true` for existing installs).
 
-`extraPackages` is an optional list of additional Nixpkgs attribute names, for example `[ "gimp" "kdePackages.kdenlive" ]`. It defaults to `[ ]` and is installed with either profile. These packages are updated together with the system.
+`extraPackages` is an optional list of additional Nixpkgs attribute names, for example `[ "gimp" "kdePackages.kdenlive" ]`. It defaults to `[ ]` and is installed with either profile. These packages follow the Store Nixpkgs pin in `/etc/dvilos/apps-pins.json` (or the base release Nixpkgs if no pin is set).
 
 ## Updating dvilOS
 

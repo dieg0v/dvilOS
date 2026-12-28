@@ -19,8 +19,11 @@ PlasmoidItem {
     property string checkedAt: ""
     property bool checking: false
     property bool confirmingUpdate: false
+    property int appUpdatesCount: 0
 
     readonly property string readCacheCmd: "cat \"$HOME/.cache/dvilos-update/status.json\" 2>/dev/null || true"
+    readonly property string readAppUpdatesCmd: "cat \"$HOME/.cache/dvilos-store/updates-status.json\" 2>/dev/null || true"
+    readonly property string openStoreUpdatesCmd: "nohup dvilos-store --updates >/dev/null 2>&1 &"
     readonly property string checkNowCmd: "dvilos-update --check"
     readonly property string openVortaCmd: "nohup vorta >/dev/null 2>&1 &"
     readonly property string runUpdateCmd: "nohup ghostty -e dvilos-update --interactive >/dev/null 2>&1 &"
@@ -29,7 +32,11 @@ PlasmoidItem {
     toolTipMainText: "dvilOS " + root.currentVersion
     toolTipSubText: root.updateAvailable
         ? "Nueva versión disponible: dvilOS " + root.latestVersion
-        : "Sistema actualizado"
+        : (root.appUpdatesCount > 0
+            ? (root.appUpdatesCount === 1
+                ? "1 actualización de app disponible"
+                : root.appUpdatesCount + " actualizaciones de apps disponibles")
+            : "Sistema actualizado")
 
     function applyStatusJson(raw) {
         if (!raw || raw.trim().length === 0) {
@@ -51,8 +58,22 @@ PlasmoidItem {
         }
     }
 
+    function applyAppUpdatesJson(raw) {
+        if (!raw || raw.trim().length === 0) {
+            root.appUpdatesCount = 0;
+            return;
+        }
+        try {
+            var data = JSON.parse(raw);
+            root.appUpdatesCount = Math.max(0, parseInt(data.availableCount || 0, 10) || 0);
+        } catch (e) {
+            root.appUpdatesCount = 0;
+        }
+    }
+
     function readCachedStatus() {
         execSource.connectSource(root.readCacheCmd);
+        execSource.connectSource(root.readAppUpdatesCmd);
     }
 
     function checkNow() {
@@ -69,6 +90,8 @@ PlasmoidItem {
             var stdout = data["stdout"] || "";
             if (sourceName === root.readCacheCmd) {
                 root.applyStatusJson(stdout);
+            } else if (sourceName === root.readAppUpdatesCmd) {
+                root.applyAppUpdatesJson(stdout);
             } else if (sourceName === root.checkNowCmd) {
                 root.checking = false;
                 root.applyStatusJson(stdout);
@@ -349,6 +372,41 @@ PlasmoidItem {
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                             color: root.updateAvailable ? "#ffffff" : "#1d1d1f"
+                        }
+                    }
+                }
+
+                Rectangle {
+                    visible: root.appUpdatesCount > 0
+                    Layout.fillWidth: true
+                    radius: 8
+                    color: "#f0f7ff"
+                    border.color: "#bfdbfe"
+                    border.width: 1
+                    implicitHeight: appUpdRow.implicitHeight + 14
+
+                    RowLayout {
+                        id: appUpdRow
+                        anchors.fill: parent
+                        anchors.margins: 7
+                        spacing: 8
+
+                        PlasmaComponents3.Label {
+                            text: root.appUpdatesCount === 1
+                                ? "1 actualización de app disponible"
+                                : root.appUpdatesCount + " actualizaciones de apps disponibles"
+                            font.pixelSize: 12
+                            color: "#1e3a8a"
+                            wrapMode: Text.WordWrap
+                            Layout.fillWidth: true
+                        }
+
+                        PlasmaComponents3.Button {
+                            text: "Abrir tienda"
+                            onClicked: {
+                                execSource.connectSource(root.openStoreUpdatesCmd);
+                                root.expanded = false;
+                            }
                         }
                     }
                 }

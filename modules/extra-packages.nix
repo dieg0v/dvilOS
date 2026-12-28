@@ -1,6 +1,7 @@
-{ lib, pkgs, dvilosLocal, ... }:
+{ lib, pkgs, dvilosLocal, dvilosAppsPins ? { }, baseNixpkgsRev ? null, ... }:
 
 let
+  appsPins = import ./apps-pins.nix { inherit lib pkgs dvilosAppsPins baseNixpkgsRev; };
   names = dvilosLocal.extraPackages or [ ];
 
   resolve =
@@ -9,7 +10,8 @@ let
       valid =
         builtins.isString name
         && builtins.match "[A-Za-z0-9_+'-]+([.][A-Za-z0-9_+'-]+)*" name != null;
-      pkg = lib.attrByPath (lib.splitString "." name) null pkgs;
+      targetPkgs = appsPins.pkgsFor "package:${name}";
+      pkg = lib.attrByPath (lib.splitString "." name) null targetPkgs;
     in
     if !valid then
       throw "extraPackages in /etc/dvilos/local.nix must contain Nixpkgs attribute names such as \"gimp\" or \"kdePackages.kdenlive\"."

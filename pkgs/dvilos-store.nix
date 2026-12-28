@@ -5,7 +5,7 @@ let
 in
 stdenvNoCC.mkDerivation {
   pname = "dvilos-store";
-  version = "1.0.0";
+  version = "1.1.0";
 
   src = ../files/dvilos-store;
 
@@ -27,6 +27,7 @@ stdenvNoCC.mkDerivation {
     runHook preInstall
 
     install -Dm0644 catalog.json $out/share/dvilos-store/catalog.json
+    install -Dm0644 dvilos_store_pins.py $out/libexec/dvilos-store/dvilos_store_pins.py
     install -Dm0755 dvilos-store.py $out/libexec/dvilos-store/dvilos-store.py
     install -Dm0755 dvilos-store-apply.py $out/libexec/dvilos-store/dvilos-store-apply.py
 
@@ -70,8 +71,8 @@ DESKTOP
   <action id="org.dvilos.store.apply">
     <description>Apply application changes in dvilOS Store</description>
     <description xml:lang="es">Aplicar cambios de aplicaciones en dvilOS Store</description>
-    <message>Authorization is required to install or remove applications in dvilOS.</message>
-    <message xml:lang="es">Se requiere autorización para instalar o quitar aplicaciones en dvilOS.</message>
+    <message>Authorization is required to install, remove, or update applications in dvilOS.</message>
+    <message xml:lang="es">Se requiere autorización para instalar, quitar o actualizar aplicaciones en dvilOS.</message>
     <icon_name>system-software-install</icon_name>
     <defaults>
       <allow_any>auth_admin</allow_any>

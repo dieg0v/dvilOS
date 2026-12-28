@@ -40,6 +40,13 @@
       if builtins.pathExists localPath then import localPath else { }
     );
 
+    appsPinsPath = /etc/dvilos/apps-pins.json;
+    dvilosAppsPins =
+      if builtins.pathExists appsPinsPath
+      then builtins.fromJSON (builtins.readFile appsPinsPath)
+      else { };
+    baseNixpkgsRev = nixpkgs.rev or null;
+
     hardwarePath = /etc/dvilos/hardware-configuration.nix;
     hardwareModule =
       if builtins.pathExists hardwarePath
@@ -55,7 +62,7 @@
   {
     nixosConfigurations.dvilOS = nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
-      specialArgs = { inherit autofirma-nix dvilosLocal; };
+      specialArgs = { inherit autofirma-nix dvilosLocal dvilosAppsPins baseNixpkgsRev; };
       modules = [
         hardwareModule
         ./configuration.nix
@@ -74,7 +81,11 @@
     };
     nixosConfigurations.dvilOS-iso = nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
-      specialArgs = { dvilosLocal = liveLocal; };
+      specialArgs = {
+        dvilosLocal = liveLocal;
+        dvilosAppsPins = { };
+        inherit baseNixpkgsRev;
+      };
       modules = [
         ./configuration.nix
         ./modules/iso.nix
