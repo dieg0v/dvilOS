@@ -153,3 +153,11 @@ System versions are tracked in the single `VERSION` file at the repository root 
   - `dvilos-update --check --human` — check GitHub Releases and update the local status cache.
   - `dvilos-update` — fetch the latest GitHub Release over HTTPS and run `sudo nixos-rebuild switch --impure --flake /etc/nixos#dvilOS`.
   - `dvilos-update --main` — update from the `main` branch instead of the latest Release.
+
+## License
+
+The `dvilOS` configuration, Nix modules, scripts, installer, patches, and original assets in this repository are licensed under the [MIT License](LICENSE).
+
+Third-party packages, themes, drivers, and non-free applications or firmware installed or referenced by `dvilOS` (including the Linux kernel, NixOS/Nixpkgs, KDE Plasma, Crystal Dock, Broadcom firmware, and third-party desktop apps) remain subject to their respective upstream licenses.
+
+This software and its generated ISO images are provided **"as is"**, without warranty of any kind. Always back up your data before installing or updating an operating system.
