@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import base64
+import codecs
 import json
 import os
 import re
@@ -29,6 +30,7 @@ from PyQt6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMessageBox,
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
@@ -64,12 +66,8 @@ UI_TRANSLATIONS: dict[str, dict[str, str]] = {
     "Could not complete the Nixpkgs search.": {"en": "Could not complete the Nixpkgs search.", "es": "No se pudo completar la búsqueda en Nixpkgs."},
     "No description": {"en": "No description", "es": "Sin descripción"},
     "The Nixpkgs search timed out.": {"en": "The Nixpkgs search timed out.", "es": "La búsqueda en Nixpkgs ha superado el tiempo de espera."},
-    "Applying changes in dvilOS": {"en": "Applying changes in dvilOS", "es": "Aplicando cambios en dvilOS"},
-    "Requesting authorization and preparing nixos-rebuild…": {"en": "Requesting authorization and preparing nixos-rebuild…", "es": "Solicitando autorización y preparando nixos-rebuild…"},
     "Close": {"en": "Close", "es": "Cerrar"},
-    "Rebuilding the system with nixos-rebuild…": {"en": "Rebuilding the system with nixos-rebuild…", "es": "Reconstruyendo el sistema con nixos-rebuild…"},
     "Could not start pkexec / dvilos-store-apply.": {"en": "Could not start pkexec / dvilos-store-apply.", "es": "No se pudo iniciar pkexec / dvilos-store-apply."},
-    "Changes applied successfully.": {"en": "Changes applied successfully.", "es": "Cambios aplicados correctamente."},
     "Authorization canceled by the user.": {"en": "Authorization canceled by the user.", "es": "Autorización cancelada por el usuario."},
     "Error applying changes (code {exit_code}). The previous configuration was restored.": {"en": "Error applying changes (code {exit_code}). The previous configuration was restored.", "es": "Error al aplicar cambios (código {exit_code}). Se restauró la configuración anterior."},
     "Catalog": {"en": "Catalog", "es": "Catálogo"},
@@ -81,8 +79,6 @@ UI_TRANSLATIONS: dict[str, dict[str, str]] = {
     "Search for a Nixpkgs package (e.g. obsidian, gimp, audacity, blender)…": {"en": "Search for a Nixpkgs package (e.g. obsidian, gimp, audacity, blender)…", "es": "Buscar paquete en Nixpkgs (ej. obsidian, gimp, audacity, blender)…"},
     "Search": {"en": "Search", "es": "Buscar"},
     "Search for any Nixpkgs package to try it immediately or add it to extraPackages.": {"en": "Search for any Nixpkgs package to try it immediately or add it to extraPackages.", "es": "Busca cualquier paquete de Nixpkgs para probarlo al momento o añadirlo a extraPackages."},
-    "Discard": {"en": "Discard", "es": "Descartar"},
-    "Apply changes": {"en": "Apply changes", "es": "Aplicar cambios"},
     "Ready": {"en": "Ready", "es": "Listo"},
     "Local catalog loaded ({count} applications)": {"en": "Local catalog loaded ({count} applications)", "es": "Catálogo local cargado ({count} aplicaciones)"},
     "Updating catalog from GitHub…": {"en": "Updating catalog from GitHub…", "es": "Actualizando catálogo desde GitHub…"},
@@ -96,8 +92,6 @@ UI_TRANSLATIONS: dict[str, dict[str, str]] = {
     "Trial of {label} closed.": {"en": "Trial of {label} closed.", "es": "Prueba de {label} cerrada."},
     "code {code}": {"en": "code {code}", "es": "código {code}"},
     "Trial of {label} finished ({tail}).": {"en": "Trial of {label} finished ({tail}).", "es": "Prueba de {label} finalizada ({tail})."},
-    "Pending installation": {"en": "Pending installation", "es": "Pendiente de instalar"},
-    "Pending removal": {"en": "Pending removal", "es": "Pendiente de quitar"},
     "Try": {"en": "Try", "es": "Probar"},
     "Try without installing (nix run nixpkgs#{try_attr})": {"en": "Try without installing (nix run nixpkgs#{try_attr})", "es": "Probar sin instalar (nix run nixpkgs#{try_attr})"},
     "Cancel": {"en": "Cancel", "es": "Cancelar"},
@@ -111,14 +105,27 @@ UI_TRANSLATIONS: dict[str, dict[str, str]] = {
     "{count} results for \"{query}\" in Nixpkgs.": {"en": "{count} results for \"{query}\" in Nixpkgs.", "es": "{count} resultados para «{query}» en Nixpkgs."},
     "No packages found for \"{query}\".": {"en": "No packages found for \"{query}\".", "es": "No se encontraron paquetes para «{query}»."},
     "Error searching Nixpkgs: {err}": {"en": "Error searching Nixpkgs: {err}", "es": "Error al buscar en Nixpkgs: {err}"},
-    "{add_count} to install": {"en": "{add_count} to install", "es": "{add_count} para instalar"},
-    "{rem_count} to remove": {"en": "{rem_count} to remove", "es": "{rem_count} para quitar"},
-    "System updated successfully.": {"en": "System updated successfully.", "es": "Sistema actualizado correctamente."},
     "All": {"en": "All", "es": "Todas"},
     "Other": {"en": "Other", "es": "Otras"},
     "dvilOS Store": {"en": "dvilOS Store", "es": "dvilOS Store"},
     "Online search is unavailable. Searching local Nixpkgs; this may take a few minutes…": {"en": "Online search is unavailable. Searching local Nixpkgs; this may take a few minutes…", "es": "La búsqueda en línea no está disponible. Buscando en Nixpkgs local; puede tardar unos minutos…"},
     "Results from local Nixpkgs (online search unavailable).": {"en": "Results from local Nixpkgs (online search unavailable).", "es": "Resultados de Nixpkgs local (búsqueda en línea no disponible)."},
+    "Installing…": {"en": "Installing…", "es": "Instalando…"},
+    "Removing…": {"en": "Removing…", "es": "Quitando…"},
+    "Queued…": {"en": "Queued…", "es": "En cola…"},
+    "Install {name}?": {"en": "Install {name}?", "es": "¿Instalar {name}?"},
+    "Remove {name}?": {"en": "Remove {name}?", "es": "¿Quitar {name}?"},
+    "{name} will be installed permanently on dvilOS.": {"en": "{name} will be installed permanently on dvilOS.", "es": "{name} se instalará de forma permanente en dvilOS."},
+    "{name} will be removed from dvilOS.": {"en": "{name} will be removed from dvilOS.", "es": "{name} se quitará de dvilOS."},
+    "Installing {name}…": {"en": "Installing {name}…", "es": "Instalando {name}…"},
+    "Removing {name}…": {"en": "Removing {name}…", "es": "Quitando {name}…"},
+    "({count} queued)": {"en": "({count} queued)", "es": "({count} en cola)"},
+    "View log": {"en": "View log", "es": "Ver registro"},
+    "dvilOS Store log": {"en": "dvilOS Store log", "es": "Registro de dvilOS Store"},
+    "{name} installed successfully.": {"en": "{name} installed successfully.", "es": "{name} se ha instalado correctamente."},
+    "{name} removed successfully.": {"en": "{name} removed successfully.", "es": "{name} se ha quitado correctamente."},
+    "Could not prepare changes for {name}: {err}": {"en": "Could not prepare changes for {name}: {err}", "es": "No se pudieron preparar los cambios para {name}: {err}"},
+    "Wait for the current and queued application changes to finish before closing dvilOS Store.": {"en": "Wait for the current and queued application changes to finish before closing dvilOS Store.", "es": "Espera a que terminen los cambios de aplicaciones actuales y en cola antes de cerrar dvilOS Store."},
 }
 
 
@@ -566,42 +573,36 @@ def _prune_search_threads() -> None:
             _ACTIVE_SEARCH_THREADS.discard(thread)
 
 
-class ApplyDialog(QDialog):
-    succeeded = pyqtSignal()
+class StoreJob:
+    def __init__(
+        self,
+        key: str,
+        name: str,
+        action: str,
+        plan: dict[str, Any],
+        aliases: set[str] | None = None,
+    ) -> None:
+        self.key = key
+        self.name = name
+        self.action = action
+        self.plan = plan
+        self.aliases = aliases or {key}
+        self.plan_path: str | None = None
+        self.proc: QProcess | None = None
+        self.decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
 
-    def __init__(self, plan: dict[str, Any], parent: QWidget | None = None) -> None:
+
+class LogDialog(QDialog):
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle(tr("Applying changes in dvilOS"))
+        self.setWindowTitle(tr("dvilOS Store log"))
         self.resize(680, 440)
-        self.setModal(True)
-
-        self._plan_file = tempfile.NamedTemporaryFile(
-            mode="w",
-            prefix="dvilos-store-plan-",
-            suffix=".json",
-            delete=False,
-            encoding="utf-8",
-        )
-        plan = dict(plan)
-        plan["locale"] = detect_locale()[0]
-        json.dump(plan, self._plan_file, indent=2)
-        self._plan_file.close()
-        os.chmod(self._plan_file.name, 0o644)
+        self.setModal(False)
+        self.setWindowModality(Qt.WindowModality.NonModal)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 20, 20, 20)
         layout.setSpacing(12)
-
-        self.status_label = QLabel(tr("Requesting authorization and preparing nixos-rebuild…"))
-        font = self.status_label.font()
-        font.setBold(True)
-        font.setPointSize(font.pointSize() + 1)
-        self.status_label.setFont(font)
-        layout.addWidget(self.status_label)
-
-        self.progress = QProgressBar()
-        self.progress.setRange(0, 0)
-        layout.addWidget(self.progress)
 
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
@@ -613,54 +614,21 @@ class ApplyDialog(QDialog):
 
         btn_row = QHBoxLayout()
         btn_row.addStretch(1)
-        self.close_btn = QPushButton(tr("Close"))
-        self.close_btn.setEnabled(False)
-        self.close_btn.clicked.connect(self.accept)
-        btn_row.addWidget(self.close_btn)
+        close_btn = QPushButton(tr("Close"))
+        close_btn.clicked.connect(self.close)
+        btn_row.addWidget(close_btn)
         layout.addLayout(btn_row)
 
-        self.proc = QProcess(self)
-        self.proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
-        self.proc.readyReadStandardOutput.connect(self._on_output)
-        self.proc.finished.connect(self._on_finished)
-        self.proc.errorOccurred.connect(self._on_error)
-
-        self.proc.start(pkexec_bin(), [apply_helper_bin(), self._plan_file.name])
-
-    def _on_output(self) -> None:
-        text = bytes(self.proc.readAllStandardOutput()).decode("utf-8", errors="replace")
-        if text:
-            self.log.appendPlainText(text.rstrip("\n"))
-            if "nixos-rebuild" in text:
-                self.status_label.setText(tr("Rebuilding the system with nixos-rebuild…"))
-
-    def _cleanup_plan(self) -> None:
-        try:
-            os.unlink(self._plan_file.name)
-        except OSError:
-            pass
-
-    def _on_error(self, _err: QProcess.ProcessError) -> None:
-        self._cleanup_plan()
-        self.progress.setRange(0, 1)
-        self.progress.setValue(0)
-        self.status_label.setText(tr("Could not start pkexec / dvilos-store-apply."))
-        self.close_btn.setEnabled(True)
-
-    def _on_finished(self, exit_code: int, _status: QProcess.ExitStatus) -> None:
-        self._cleanup_plan()
-        self.progress.setRange(0, 1)
-        if exit_code == 0:
-            self.progress.setValue(1)
-            self.status_label.setText(tr("Changes applied successfully."))
-            self.succeeded.emit()
-        elif exit_code in (126, 127):
-            self.progress.setValue(0)
-            self.status_label.setText(tr("Authorization canceled by the user."))
-        else:
-            self.progress.setValue(0)
-            self.status_label.setText(tr("Error applying changes (code {exit_code}). The previous configuration was restored.", exit_code=exit_code))
-        self.close_btn.setEnabled(True)
+    def append(self, text: str) -> None:
+        if not text:
+            return
+        bar = self.log.verticalScrollBar()
+        follow = bar.value() >= bar.maximum() - 4
+        cursor = self.log.textCursor()
+        cursor.movePosition(cursor.MoveOperation.End)
+        cursor.insertText(text)
+        if follow:
+            bar.setValue(bar.maximum())
 
 
 class StoreWindow(QMainWindow):
@@ -679,10 +647,10 @@ class StoreWindow(QMainWindow):
         self.selected_category: str | None = None
         self.nixpkgs_results: list[dict[str, str]] = []
 
-        self.pending_add_modules: set[str] = set()
-        self.pending_remove_modules: set[str] = set()
-        self.pending_add_packages: set[str] = set()
-        self.pending_remove_packages: set[str] = set()
+        self.active_job: StoreJob | None = None
+        self.job_queue: list[StoreJob] = []
+        self.log_dialog: LogDialog | None = None
+        self._confirming = False
 
         self.fetch_thread: CatalogFetchThread | None = None
         self.search_thread: NixSearchThread | None = None
@@ -855,30 +823,6 @@ class StoreWindow(QMainWindow):
         p2l.addWidget(self.nix_scroll, 1)
         self.stack.addWidget(p2)
 
-        self.batch_bar = QFrame()
-        self.batch_bar.setObjectName("batchBar")
-        bbl = QHBoxLayout(self.batch_bar)
-        bbl.setContentsMargins(20, 12, 20, 12)
-        bbl.setSpacing(12)
-
-        self.batch_summary_lbl = QLabel("")
-        self.batch_summary_lbl.setObjectName("batchSummary")
-        bbl.addWidget(self.batch_summary_lbl)
-        bbl.addStretch(1)
-
-        self.discard_btn = QPushButton(tr("Discard"))
-        self.discard_btn.setObjectName("secondaryBtn")
-        self.discard_btn.clicked.connect(self._discard_pending)
-        bbl.addWidget(self.discard_btn)
-
-        self.apply_btn = QPushButton(tr("Apply changes"))
-        self.apply_btn.setObjectName("primaryBtn")
-        self.apply_btn.clicked.connect(self._apply_changes)
-        bbl.addWidget(self.apply_btn)
-
-        self.batch_bar.setVisible(False)
-        main.addWidget(self.batch_bar)
-
         footer = QFrame()
         footer.setObjectName("footerBar")
         fl = QHBoxLayout(footer)
@@ -894,6 +838,11 @@ class StoreWindow(QMainWindow):
         self.trial_progress.hide()
         fl.addWidget(self.trial_progress)
         fl.addStretch(1)
+        self.view_log_btn = QPushButton(tr("View log"))
+        self.view_log_btn.setObjectName("secondaryBtn")
+        self.view_log_btn.clicked.connect(self._show_log)
+        self.view_log_btn.hide()
+        fl.addWidget(self.view_log_btn)
         main.addWidget(footer)
 
     def _apply_styles(self) -> None:
@@ -1018,14 +967,6 @@ class StoreWindow(QMainWindow):
                 padding: 6px 12px;
                 background: palette(button);
             }
-            #batchBar {
-                border-top: 1px solid palette(mid);
-                background: palette(alternate-base);
-            }
-            #batchSummary {
-                font-weight: 600;
-                font-size: 13px;
-            }
             #footerBar {
                 border-top: 1px solid palette(mid);
             }
@@ -1059,7 +1000,7 @@ class StoreWindow(QMainWindow):
                     data = json.loads(path.read_text(encoding="utf-8"))
                     if isinstance(data, dict) and isinstance(data.get("apps"), list):
                         self._set_catalog(data)
-                        self.footer_lbl.setText(tr("Local catalog loaded ({count} applications)", count=len(self.catalog_apps)))
+                        self._set_status(tr("Local catalog loaded ({count} applications)", count=len(self.catalog_apps)))
                         return
                 except Exception:
                     continue
@@ -1088,7 +1029,7 @@ class StoreWindow(QMainWindow):
             return
         self.refresh_btn.setEnabled(False)
         if not silent:
-            self.footer_lbl.setText(tr("Updating catalog from GitHub…"))
+            self._set_status(tr("Updating catalog from GitHub…"))
         self.fetch_thread = CatalogFetchThread()
         self.fetch_thread.loaded.connect(self._on_catalog_loaded)
         self.fetch_thread.failed.connect(lambda err: self._on_catalog_failed(err, silent))
@@ -1097,95 +1038,292 @@ class StoreWindow(QMainWindow):
     def _on_catalog_loaded(self, data: dict[str, Any], msg: str) -> None:
         self.refresh_btn.setEnabled(True)
         self._set_catalog(data)
-        self.footer_lbl.setText(tr("{msg} ({count} applications)", msg=msg, count=len(self.catalog_apps)))
+        self._set_status(tr("{msg} ({count} applications)", msg=msg, count=len(self.catalog_apps)))
         self._render_all()
 
     def _on_catalog_failed(self, err: str, silent: bool) -> None:
         self.refresh_btn.setEnabled(True)
         if silent:
-            self.footer_lbl.setText(tr("Cannot connect to GitHub; using local catalog ({count} applications)", count=len(self.catalog_apps)))
+            self._set_status(tr("Cannot connect to GitHub; using local catalog ({count} applications)", count=len(self.catalog_apps)))
         else:
-            self.footer_lbl.setText(tr("Could not update the catalog ({err}); using local copy.", err=err))
+            self._set_status(tr("Could not update the catalog ({err}); using local copy.", err=err))
 
     def _is_catalog_app_installed(self, app: dict[str, Any]) -> bool:
         mod = app.get("moduleId")
         attr = app.get("attr")
         return (bool(mod) and mod in self.active_modules) or (bool(attr) and attr in self.extra_packages)
 
-    def _catalog_app_pending_state(self, app: dict[str, Any]) -> str | None:
-        mod = app.get("moduleId")
-        attr = app.get("attr")
-        app_type = app.get("type", "nixpkgs")
-        if app_type == "module" and mod:
-            if mod in self.pending_add_modules:
-                return "add"
-            if mod in self.pending_remove_modules:
-                return "remove"
-        else:
-            if attr and attr in self.pending_add_packages:
-                return "add"
-            if (mod and mod in self.pending_remove_modules) or (attr and attr in self.pending_remove_packages):
-                return "remove"
+    def _catalog_aliases(self, app: dict[str, Any]) -> set[str]:
+        aliases: set[str] = set()
+        if app.get("moduleId"):
+            aliases.add(f"module:{app['moduleId']}")
+        if app.get("attr"):
+            aliases.add(f"package:{app['attr']}")
+        if app.get("type", "nixpkgs") == "module" and app.get("tryAttr"):
+            aliases.add(f"package:{app['tryAttr']}")
+        if not aliases:
+            aliases.add(f"app:{app.get('id', '')}")
+        return aliases
+
+    def _nixpkgs_aliases(self, attr: str) -> set[str]:
+        aliases = {f"package:{attr}"}
+        for app in self.catalog_apps:
+            if app.get("attr") == attr or (
+                app.get("type", "nixpkgs") == "module" and app.get("tryAttr") == attr
+            ):
+                aliases.update(self._catalog_aliases(app))
+        return aliases
+
+    def _find_job(self, aliases: set[str]) -> StoreJob | None:
+        jobs = ([self.active_job] if self.active_job is not None else []) + self.job_queue
+        for job in jobs:
+            if job.aliases & aliases:
+                return job
         return None
 
-    def _toggle_catalog_app(self, app: dict[str, Any]) -> None:
-        if self.live_mode:
-            return
-        installed = self._is_catalog_app_installed(app)
-        pending = self._catalog_app_pending_state(app)
+    @staticmethod
+    def _empty_plan() -> dict[str, Any]:
+        return {
+            "addModules": [],
+            "removeModules": [],
+            "addPackages": [],
+            "removePackages": [],
+            "locale": detect_locale()[0],
+        }
+
+    def _catalog_job(self, app: dict[str, Any]) -> StoreJob | None:
         mod = app.get("moduleId")
         attr = app.get("attr")
         app_type = app.get("type", "nixpkgs")
-
-        if pending == "add":
-            if app_type == "module" and mod:
-                self.pending_add_modules.discard(mod)
-            elif attr:
-                self.pending_add_packages.discard(attr)
-        elif pending == "remove":
-            if mod:
-                self.pending_remove_modules.discard(mod)
-            if attr:
-                self.pending_remove_packages.discard(attr)
-        elif installed:
+        plan = self._empty_plan()
+        installed = self._is_catalog_app_installed(app)
+        if installed:
             if mod and mod in self.active_modules:
-                self.pending_remove_modules.add(mod)
+                plan["removeModules"].append(str(mod))
             if attr and attr in self.extra_packages:
-                self.pending_remove_packages.add(attr)
+                plan["removePackages"].append(str(attr))
+        elif app_type == "module" and mod:
+            plan["addModules"].append(str(mod))
+        elif attr:
+            plan["addPackages"].append(str(attr))
         else:
-            if app_type == "module" and mod:
-                self.pending_add_modules.add(mod)
-            elif attr:
-                self.pending_add_packages.add(attr)
+            return None
+        key = f"module:{mod}" if app_type == "module" and mod else f"package:{attr}"
+        name = resolve_text(app.get("name", app.get("id", "")), detect_locale())
+        return StoreJob(key, name, "remove" if installed else "install", plan, self._catalog_aliases(app))
 
-        self._update_batch_bar()
-        self._render_all()
+    def _nixpkgs_job(self, attr: str) -> StoreJob:
+        plan = self._empty_plan()
+        installed = attr in self.extra_packages
+        plan["removePackages" if installed else "addPackages"].append(attr)
+        return StoreJob(
+            f"package:{attr}",
+            attr,
+            "remove" if installed else "install",
+            plan,
+            self._nixpkgs_aliases(attr),
+        )
+
+    def _toggle_catalog_app(self, app: dict[str, Any]) -> None:
+        self._request_job(self._catalog_aliases(app), lambda: self._catalog_job(app))
 
     def _toggle_nixpkgs_attr(self, attr: str) -> None:
-        if self.live_mode:
+        if not attr or not ATTR_RE.match(attr):
             return
-        installed = attr in self.extra_packages
-        if attr in self.pending_add_packages:
-            self.pending_add_packages.discard(attr)
-        elif attr in self.pending_remove_packages:
-            self.pending_remove_packages.discard(attr)
-        elif installed:
-            self.pending_remove_packages.add(attr)
-        else:
-            self.pending_add_packages.add(attr)
+        self._request_job(self._nixpkgs_aliases(attr), lambda: self._nixpkgs_job(attr))
 
-        self._update_batch_bar()
+    def _request_job(self, aliases: set[str], build_job) -> None:
+        if self.live_mode or self._closing or self._confirming or self._find_job(aliases) is not None:
+            return
+        job = build_job()
+        if job is None:
+            return
+        installing = job.action == "install"
+        title = tr("Install {name}?", name=job.name) if installing else tr("Remove {name}?", name=job.name)
+        dialog = QMessageBox(self)
+        dialog.setIcon(QMessageBox.Icon.Question)
+        dialog.setWindowTitle(title)
+        dialog.setTextFormat(Qt.TextFormat.PlainText)
+        dialog.setText(title)
+        dialog.setInformativeText(
+            tr("{name} will be installed permanently on dvilOS.", name=job.name)
+            if installing
+            else tr("{name} will be removed from dvilOS.", name=job.name)
+        )
+        confirm_btn = dialog.addButton(
+            tr("Install") if installing else tr("Remove"),
+            QMessageBox.ButtonRole.AcceptRole if installing else QMessageBox.ButtonRole.DestructiveRole,
+        )
+        cancel_btn = dialog.addButton(tr("Cancel"), QMessageBox.ButtonRole.RejectRole)
+        dialog.setDefaultButton(confirm_btn if installing else cancel_btn)
+        dialog.setEscapeButton(cancel_btn)
+        self._confirming = True
+        try:
+            dialog.exec()
+            confirmed = dialog.clickedButton() is confirm_btn
+        finally:
+            self._confirming = False
+            dialog.deleteLater()
+        if not confirmed or self.live_mode or self._closing or self._find_job(aliases) is not None:
+            return
+        current = build_job()
+        if current is None or current.action != job.action:
+            self._render_all()
+            return
+        self._enqueue_job(current)
+
+    def _enqueue_job(self, job: StoreJob) -> None:
+        if self.live_mode or self._closing or self._find_job(job.aliases) is not None:
+            return
+        if self.active_job is None and not self.job_queue:
+            self._start_job(job)
+        else:
+            self.job_queue.append(job)
+            self._update_job_status()
+            self._render_all()
+
+    def _set_status(self, message: str) -> None:
+        if self.active_job is not None:
+            self._update_job_status()
+        else:
+            self.footer_lbl.setText(message)
+
+    def _job_action_text(self, job: StoreJob) -> str:
+        if job.action == "install":
+            return tr("Installing {name}…", name=job.name)
+        return tr("Removing {name}…", name=job.name)
+
+    def _update_job_status(self) -> None:
+        if self.active_job is not None:
+            message = self._job_action_text(self.active_job)
+            if self.job_queue:
+                message += " " + tr("({count} queued)", count=len(self.job_queue))
+            self.footer_lbl.setText(message)
+        self._update_trial_progress()
+
+    def _show_log(self) -> None:
+        if self.log_dialog is None:
+            return
+        self.log_dialog.show()
+        self.log_dialog.raise_()
+        self.log_dialog.activateWindow()
+
+    def _append_log(self, text: str) -> None:
+        if self.log_dialog is None:
+            self.log_dialog = LogDialog(self)
+        self.log_dialog.append(text)
+        self.view_log_btn.show()
+
+    def _read_job_output(self, job: StoreJob, final: bool = False) -> None:
+        if self.active_job is not job or job.proc is None:
+            return
+        data = bytes(job.proc.readAllStandardOutput())
+        text = job.decoder.decode(data, final=final)
+        self._append_log(text)
+
+    def _start_job(self, job: StoreJob) -> None:
+        self.active_job = job
+        previous = self.log_dialog is not None and bool(self.log_dialog.log.toPlainText())
+        self._append_log(("\n" if previous else "") + self._job_action_text(job) + "\n")
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                prefix="dvilos-store-plan-",
+                suffix=".json",
+                delete=False,
+                encoding="utf-8",
+            ) as fh:
+                job.plan_path = fh.name
+                json.dump(job.plan, fh, indent=2)
+            os.chmod(job.plan_path, 0o644)
+        except OSError as exc:
+            self._append_log(str(exc) + "\n")
+            self._finish_job(job, 1, start_error=tr("Could not prepare changes for {name}: {err}", name=job.name, err=str(exc)))
+            return
+
+        proc = QProcess(self)
+        job.proc = proc
+        proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        proc.readyReadStandardOutput.connect(lambda j=job: self._read_job_output(j))
+        proc.finished.connect(lambda code, status, j=job: self._on_job_finished(j, code, status))
+        proc.errorOccurred.connect(lambda err, j=job: self._on_job_error(j, err))
+        self._update_job_status()
         self._render_all()
+        try:
+            proc.start(pkexec_bin(), ["/run/current-system/sw/bin/dvilos-store-apply", job.plan_path])
+        except Exception as exc:
+            self._append_log(str(exc) + "\n")
+            self._finish_job(job, 1, start_error=tr("Could not start pkexec / dvilos-store-apply."))
+
+    def _on_job_error(self, job: StoreJob, error: QProcess.ProcessError) -> None:
+        if self.active_job is not job:
+            return
+        # A crash is followed by finished(); only FailedToStart ends the job here.
+        if error == QProcess.ProcessError.FailedToStart:
+            if job.proc is not None:
+                self._append_log(job.proc.errorString() + "\n")
+            self._finish_job(job, 1, start_error=tr("Could not start pkexec / dvilos-store-apply."))
+
+    def _on_job_finished(self, job: StoreJob, code: int, status: QProcess.ExitStatus) -> None:
+        if status != QProcess.ExitStatus.NormalExit and code == 0:
+            code = 1
+        self._finish_job(job, code)
+
+    @staticmethod
+    def _cleanup_job_plan(job: StoreJob) -> None:
+        if job.plan_path:
+            try:
+                os.unlink(job.plan_path)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                return
+            job.plan_path = None
+
+    def _finish_job(self, job: StoreJob, code: int, start_error: str | None = None) -> None:
+        if self.active_job is not job:
+            return
+        self._read_job_output(job, final=True)
+        self._cleanup_job_plan(job)
+        if start_error:
+            message = start_error
+        elif code == 0:
+            if job.action == "install":
+                message = tr("{name} installed successfully.", name=job.name)
+            else:
+                message = tr("{name} removed successfully.", name=job.name)
+        elif code in (126, 127):
+            message = tr("Authorization canceled by the user.")
+        else:
+            message = tr(
+                "Error applying changes (code {exit_code}). The previous configuration was restored.",
+                exit_code=code,
+            )
+        self._append_log(message + "\n")
+        if job.proc is not None:
+            job.proc.deleteLater()
+            job.proc = None
+        self.active_job = None
+        try:
+            self._reload_installed()
+        finally:
+            self.footer_lbl.setText(message)
+            if self.job_queue and not self._closing:
+                self._start_job(self.job_queue.pop(0))
+            self._update_trial_progress()
+            self._render_all()
 
     def _update_trial_progress(self) -> None:
-        self.trial_progress.setVisible(bool(self.active_trials))
+        self.trial_progress.setVisible(self.active_job is not None or bool(self.active_trials))
 
     def _try_package(self, attr: str, label: str) -> None:
         if not attr or not ATTR_RE.match(attr):
             return
         if attr in self.active_trials or self._closing:
             return
-        self.footer_lbl.setText(tr("Downloading and opening {label} (nix run nixpkgs#{attr})…", label=label, attr=attr))
+        if self._find_job(self._nixpkgs_aliases(attr)) is not None:
+            return
+        self._set_status(tr("Downloading and opening {label} (nix run nixpkgs#{attr})…", label=label, attr=attr))
         proc = QProcess(self)
         env = proc.processEnvironment()
         for k, v in os.environ.items():
@@ -1209,7 +1347,7 @@ class StoreWindow(QMainWindow):
         proc.deleteLater()
         if self._closing:
             return
-        self.footer_lbl.setText(message)
+        self._set_status(message)
         self._update_trial_progress()
         self._render_all()
 
@@ -1277,7 +1415,7 @@ class StoreWindow(QMainWindow):
         icon_name: str | None,
         category: str | None,
         installed: bool,
-        pending: str | None,
+        job: StoreJob | None,
         try_attr: str | None,
         on_toggle,
     ) -> QFrame:
@@ -1307,15 +1445,7 @@ class StoreWindow(QMainWindow):
             cat_lbl.setObjectName("catTag")
             top_row.addWidget(cat_lbl)
 
-        if pending == "add":
-            b = QLabel(tr("Pending installation"))
-            b.setObjectName("badgePendingAdd")
-            top_row.addWidget(b)
-        elif pending == "remove":
-            b = QLabel(tr("Pending removal"))
-            b.setObjectName("badgePendingRemove")
-            top_row.addWidget(b)
-        elif installed:
+        if installed:
             b = QLabel(tr("Installed"))
             b.setObjectName("badgeInstalled")
             top_row.addWidget(b)
@@ -1332,7 +1462,7 @@ class StoreWindow(QMainWindow):
         actions = QHBoxLayout()
         actions.setSpacing(8)
 
-        if try_attr and not installed:
+        if try_attr and not installed and job is None:
             try_btn = QPushButton(tr("Try"))
             try_btn.setObjectName("secondaryBtn")
             try_btn.setToolTip(tr("Try without installing (nix run nixpkgs#{try_attr})", try_attr=try_attr))
@@ -1345,9 +1475,14 @@ class StoreWindow(QMainWindow):
             try_btn.clicked.connect(lambda _=False, a=try_attr, n=name: self._try_package(a, n))
             actions.addWidget(try_btn)
 
-        if pending is not None:
-            act_btn = QPushButton(tr("Cancel"))
+        if job is not None:
+            if job is self.active_job:
+                text = tr("Installing…") if job.action == "install" else tr("Removing…")
+            else:
+                text = tr("Queued…")
+            act_btn = QPushButton(text)
             act_btn.setObjectName("secondaryBtn")
+            act_btn.setEnabled(False)
         elif installed:
             act_btn = QPushButton(tr("Remove"))
             act_btn.setObjectName("dangerBtn")
@@ -1384,7 +1519,7 @@ class StoreWindow(QMainWindow):
                 icon_name=app.get("icon"),
                 category=category_label,
                 installed=self._is_catalog_app_installed(app),
-                pending=self._catalog_app_pending_state(app),
+                job=self._find_job(self._catalog_aliases(app)),
                 try_attr=app.get("tryAttr"),
                 on_toggle=lambda _=False, a=app: self._toggle_catalog_app(a),
             )
@@ -1422,7 +1557,7 @@ class StoreWindow(QMainWindow):
                 icon_name=app.get("icon"),
                 category=category_label,
                 installed=True,
-                pending=self._catalog_app_pending_state(app),
+                job=self._find_job(self._catalog_aliases(app)),
                 try_attr=app.get("tryAttr"),
                 on_toggle=lambda _=False, a=app: self._toggle_catalog_app(a),
             )
@@ -1432,14 +1567,13 @@ class StoreWindow(QMainWindow):
         for attr in sorted(self.extra_packages - catalog_attrs):
             if q and q not in attr.lower():
                 continue
-            pending = "remove" if attr in self.pending_remove_packages else None
             card = self._make_card(
                 name=attr,
                 description=tr("Additional Nixpkgs package installed in extraPackages."),
                 icon_name="package-x-generic",
                 category="Nixpkgs",
                 installed=True,
-                pending=pending,
+                job=self._find_job(self._nixpkgs_aliases(attr)),
                 try_attr=attr,
                 on_toggle=lambda _=False, a=attr: self._toggle_nixpkgs_attr(a),
             )
@@ -1459,20 +1593,13 @@ class StoreWindow(QMainWindow):
             attr = item["attr"]
             ver = f" ({item['version']})" if item["version"] else ""
             installed = attr in self.extra_packages
-            pending = (
-                "add"
-                if attr in self.pending_add_packages
-                else "remove"
-                if attr in self.pending_remove_packages
-                else None
-            )
             card = self._make_card(
                 name=f"{attr}{ver}",
                 description=item["description"],
                 icon_name="package-x-generic",
                 category="Nixpkgs",
                 installed=installed,
-                pending=pending,
+                job=self._find_job(self._nixpkgs_aliases(attr)),
                 try_attr=attr,
                 on_toggle=lambda _=False, a=attr: self._toggle_nixpkgs_attr(a),
             )
@@ -1484,10 +1611,16 @@ class StoreWindow(QMainWindow):
         self._render_installed_list()
 
     def _render_all(self) -> None:
+        scrolls = [
+            (area.verticalScrollBar(), area.verticalScrollBar().value())
+            for area in (self.catalog_scroll, self.installed_scroll, self.nix_scroll)
+        ]
         self._render_categories()
         self._render_catalog_list()
         self._render_installed_list()
         self._render_nixpkgs_list()
+        for bar, value in scrolls:
+            bar.setValue(value)
 
     def _cancel_nix_search(self) -> None:
         if self.search_thread is not None:
@@ -1556,6 +1689,17 @@ class StoreWindow(QMainWindow):
         self.nix_status_lbl.setText(tr("Error searching Nixpkgs: {err}", err=err))
 
     def closeEvent(self, event) -> None:
+        if self.active_job is not None or self.job_queue:
+            # Do not interrupt a privileged rebuild or silently discard confirmed jobs.
+            QMessageBox.information(
+                self,
+                tr("dvilOS Store"),
+                tr("Wait for the current and queued application changes to finish before closing dvilOS Store."),
+            )
+            event.ignore()
+            return
+        if self.log_dialog is not None:
+            self.log_dialog.close()
         self.search_generation += 1
         self._cancel_nix_search()
         deadline = time.monotonic() + 1.5
@@ -1586,53 +1730,6 @@ class StoreWindow(QMainWindow):
                 pass
         self._update_trial_progress()
         super().closeEvent(event)
-
-    def _update_batch_bar(self) -> None:
-        add_count = len(self.pending_add_modules) + len(self.pending_add_packages)
-        rem_count = len(self.pending_remove_modules) + len(self.pending_remove_packages)
-        if add_count == 0 and rem_count == 0:
-            self.batch_bar.setVisible(False)
-            return
-        parts: list[str] = []
-        if add_count:
-            parts.append(tr("{add_count} to install", add_count=add_count))
-        if rem_count:
-            parts.append(tr("{rem_count} to remove", rem_count=rem_count))
-        self.batch_summary_lbl.setText(", ".join(parts))
-        self.apply_btn.setEnabled(not self.live_mode)
-        self.batch_bar.setVisible(True)
-
-    def _discard_pending(self) -> None:
-        self.pending_add_modules.clear()
-        self.pending_remove_modules.clear()
-        self.pending_add_packages.clear()
-        self.pending_remove_packages.clear()
-        self._update_batch_bar()
-        self._render_all()
-
-    def _apply_changes(self) -> None:
-        if self.live_mode:
-            return
-        plan = {
-            "addModules": sorted(self.pending_add_modules),
-            "removeModules": sorted(self.pending_remove_modules),
-            "addPackages": sorted(self.pending_add_packages),
-            "removePackages": sorted(self.pending_remove_packages),
-        }
-        dlg = ApplyDialog(plan, self)
-        dlg.succeeded.connect(self._on_apply_succeeded)
-        dlg.exec()
-
-    def _on_apply_succeeded(self) -> None:
-        self.pending_add_modules.clear()
-        self.pending_remove_modules.clear()
-        self.pending_add_packages.clear()
-        self.pending_remove_packages.clear()
-        self._reload_installed()
-        self._update_batch_bar()
-        self._render_all()
-        self.footer_lbl.setText(tr("System updated successfully."))
-
 
 def main() -> int:
     app = QApplication(sys.argv)

@@ -20,7 +20,7 @@ dvilOS runs on any x86_64 PC or laptop with UEFI, and comes tuned out of the box
 
 ## Installed Applications
 
-Fresh installations include the minimal dvilOS desktop, **dvilOS Store**, Ghostty, Dolphin, Fuzzel, Crystal Dock, Wi-Fi/Bluetooth, the updater, and basic command-line tools (the Live ISO also includes Firefox). All additional applications — including Firefox — can be installed, removed in batches, or tried on the fly (`nix run`) from **dvilOS Store**, backed by the curated catalog in [`dieg0v/dvilOS-store`](https://github.com/dieg0v/dvilOS-store) plus advanced Nixpkgs search.
+Fresh installations include the minimal dvilOS desktop, **dvilOS Store**, Ghostty, Dolphin, Fuzzel, Crystal Dock, Wi-Fi/Bluetooth, the updater, and basic command-line tools (the Live ISO also includes Firefox). All additional applications — including Firefox — can be installed, removed, or tried on the fly (`nix run`) from **dvilOS Store**, backed by the curated catalog in [`dieg0v/dvilOS-store`](https://github.com/dieg0v/dvilOS-store) plus advanced Nixpkgs search.
 
 - **Browsers**: Firefox (with AutoFirma & FNMT policies), Google Chrome
 - **Development**: Cursor, Zed, Ghostty, Docker + Docker Compose, lazydocker, Gitnuro, FileZilla, Beekeeper Studio, Postman, Grok Bot (`pkgs/grok-bot.nix`)

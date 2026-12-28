@@ -35,6 +35,23 @@ Categories=System;
 DESKTOP
     chmod 0755 $out/share/applications/dvilos-install.desktop
   '';
+  storeDesktop = pkgs.runCommand "dvilos-store-desktop" { } ''
+    mkdir -p $out/share/applications
+    cat > $out/share/applications/org.dvilos.store.desktop <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=dvilOS Store
+Comment=Install, try, and manage dvilOS applications
+Comment[es]=Instalar, probar y gestionar aplicaciones de dvilOS
+Icon=system-software-install
+Exec=dvilos-store
+Terminal=false
+Categories=System;PackageManager;
+StartupWMClass=org.dvilos.store
+DESKTOP
+    chmod 0755 $out/share/applications/org.dvilos.store.desktop
+  '';
 in
 {
   imports = [
@@ -123,6 +140,9 @@ in
         run ${pkgs.coreutils}/bin/install -m 0755 \
           ${installerDesktop}/share/applications/dvilos-install.desktop \
           "${config.home.homeDirectory}/Desktop/Instalar dvilOS.desktop"
+        run ${pkgs.coreutils}/bin/install -m 0755 \
+          ${storeDesktop}/share/applications/org.dvilos.store.desktop \
+          "${config.home.homeDirectory}/Desktop/dvilOS Store.desktop"
         run ${pkgs.gnused}/bin/sed -i \
           's|^launchers=.*|launchers="org.kde.dolphin;firefox;org.dvilos.store;com.mitchellh.ghostty;dvilos-install;systemsettings"|' \
           "${config.xdg.configHome}/crystal-dock/KDE/panel_1.conf"

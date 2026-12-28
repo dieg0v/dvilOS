@@ -34,7 +34,7 @@ stdenvNoCC.mkDerivation {
     makeWrapper ${pythonEnv}/bin/python3 $out/bin/dvilos-store \
       --add-flags "$out/libexec/dvilos-store/dvilos-store.py" \
       --set DVILOS_STORE_FALLBACK_CATALOG "$out/share/dvilos-store/catalog.json" \
-      --prefix PATH : "${lib.makeBinPath [ nix coreutils ]}" \
+      --prefix PATH : "/run/wrappers/bin:${lib.makeBinPath [ nix coreutils ]}" \
       "''${qtWrapperArgs[@]}"
 
     makeWrapper ${pythonEnv}/bin/python3 $out/bin/dvilos-store-apply \
