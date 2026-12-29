@@ -17,7 +17,7 @@ in
 
   # Bootloader (UEFI)
   boot.loader.systemd-boot.enable = true;
-  # Hide the boot menu; hold M while powering on to show it.
+  # Hide the boot menu; press any key while powering on to show it.
   boot.loader.timeout = 0;
   boot.loader.systemd-boot.configurationLimit = 5;
   # Keep installed boot entries focused on dvilOS and its version.

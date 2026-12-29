@@ -118,8 +118,8 @@ sudo dd if=dvilOS-0.2.0-x86_64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 
 The boot menu is hidden by default, both on the Live USB and on the installed system, which starts directly.
 
-- **Live USB**: hold **Shift** while powering on. The menu stays hidden for about 2 seconds before starting dvilOS Live, and offers safe options such as *No modesetting*. Detecting a held Shift depends on the firmware; if the menu does not appear, Esc or F4 also work (on BIOS machines, almost any key does).
-- **Installed system**: hold **M** while powering on. The menu lists the previous dvilOS generations, which is useful if an update causes problems.
+- **Live USB**: hold **Shift** while powering on. If the menu does not appear, press Esc or F4.
+- **Installed system**: press any key while powering on to show the menu.
 
 To choose the startup disk (for example the Live USB), use the firmware's boot picker: on Macs hold **Option (⌥)** while powering on; on PCs it is usually F12, F11 or F9, depending on the manufacturer.
 
