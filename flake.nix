@@ -82,7 +82,7 @@
     };
 
   # nixpkgs has no option to hide the ISO boot menus, so patch the built ISO in
-  # place to hide the GRUB and syslinux menus (hold Esc to show them).
+  # place to hide the GRUB and syslinux menus (press F4 to show them).
   # The replacements have the same byte length, so the boot records stay intact.
   patchIsoGrub =
     iso:

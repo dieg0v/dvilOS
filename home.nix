@@ -595,6 +595,37 @@ in
       # Alt+Tab / Cmd+Tab lists windows from all virtual desktops.
       kwinrc.TabBox.DesktopMode = 0;
 
+      # No screen edge or hot corner actions, in any corner or edge.
+      # Plasma defaults the top-left corner to Overview ([Effect-overview]
+      # BorderActivate=ElectricTopLeft); F3 and the other Overview shortcuts stay.
+      kwinrc.ElectricBorders = {
+        TopLeft = "None";
+        Top = "None";
+        TopRight = "None";
+        Right = "None";
+        BottomRight = "None";
+        Bottom = "None";
+        BottomLeft = "None";
+        Left = "None";
+      };
+      kwinrc."Effect-overview" = {
+        BorderActivate = "";
+        GridBorderActivate = "";
+        TouchBorderActivate = "";
+        GridTouchBorderActivate = "";
+      };
+      kwinrc."Effect-windowview" = {
+        BorderActivate = "";
+        BorderActivateAll = "";
+        BorderActivateClass = "";
+        BorderActivateClassCurrentDesktop = "";
+        TouchBorderActivate = "";
+        TouchBorderActivateAll = "";
+        TouchBorderActivateClass = "";
+        TouchBorderActivateClassCurrentDesktop = "";
+      };
+      kwinrc."Script-minimizeall".BorderActivate = "";
+
       # Reveal the auto-hidden dock as soon as the pointer reaches the edge.
       # KWin reads these keys from [Windows] (legacy location).
       kwinrc.Windows = {

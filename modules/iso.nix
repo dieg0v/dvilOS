@@ -116,7 +116,7 @@ in
   boot.loader.systemd-boot.enable = lib.mkForce false;
   boot.loader.efi.canTouchEfiVariables = lib.mkForce false;
   # Menu timeout. The built ISO is post-processed to hide the GRUB and
-  # syslinux menus; holding Esc during this time shows the menu.
+  # syslinux menus; pressing F4 during this time shows the menu.
   boot.loader.timeout = lib.mkForce 2;
   boot.loader.grub.memtest86.enable = lib.mkForce false;
 
