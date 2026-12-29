@@ -1,4 +1,3 @@
-===INSTALL_SH===
 #!/usr/bin/env bash
 set -Eeuo pipefail
 

@@ -4,7 +4,7 @@
 
 <h1 align="center">dvilOS</h1>
 
-A minimal, macOS-inspired NixOS desktop flake built on KDE Plasma 6.
+A minimal, macOS-inspired NixOS desktop built on KDE Plasma 6.
 
 dvilOS runs on any x86_64 PC or laptop with UEFI, and comes tuned out of the box for Intel MacBooks without a T2 chip (Broadcom Wi-Fi/Bluetooth, trackpad gestures, and macOS-style shortcuts).
 
@@ -12,12 +12,11 @@ dvilOS runs on any x86_64 PC or laptop with UEFI, and comes tuned out of the box
 
 ## Design & Highlights
 
-- **Minimal macOS-inspired KDE Plasma 6**: light Finder-style color scheme (`dvilOSLight`, `#007aff` accent), solid `#45596e` desktop/lock/SDDM background, translucent top menu bar, opaque white popups and menus (`#ffffff`), left-aligned traffic-light window controls, and an auto-hiding **Crystal Dock** at the bottom of the screen.
-- **Iconless Spotlight launcher**: [Fuzzel](https://codeberg.org/dnkl/fuzzel) bound to `Cmd+Space` (via `xremap` -> `Alt+Space`) and `Alt+Space`, with KRunner disabled and Meta-tap menu trigger turned off.
-- **macOS keyboard shortcuts**: system-wide `xremap` keymap translating `Cmd` shortcuts to Linux equivalents, including `Cmd+Tab` to switch windows and `Cmd+Q` to close the active window. Ghostty handles its own `Cmd`/`Option` editing shortcuts.
-- **Custom retro cursor**: `dvilOS-cursors` inherits WhiteSur cursors and replaces busy/loading cursors (`wait`, `progress`, `left_ptr_watch`, etc.) with a pixel-art rotating hourglass; Plasma's bouncing launch icon is disabled, and a KWin effect shows the hourglass while applications start.
-- **Boot splash**: on both the Live ISO and installed systems, Plymouth shows the dvilOS logo and a spinner on a solid `#45596e` background during boot, and displays the LUKS passphrase prompt.
-- **Default workspace**: Ghostty as the default terminal, Dolphin configured for Miller columns with hidden files shown, and a declarative `~/Data` directory with a shortcut on `~/Desktop/Data`.
+- **Minimal macOS-inspired KDE Plasma 6**: light Finder-style appearance, translucent top menu bar, opaque white popups and menus, left-aligned traffic-light window controls, and an auto-hiding **Crystal Dock** at the bottom of the screen.
+- **Spotlight launcher**: [Fuzzel](https://codeberg.org/dnkl/fuzzel) opens with `Cmd+Space` or `Alt+Space`.
+- **macOS keyboard shortcuts**: system-wide shortcuts use `Cmd`, including `Cmd+Tab` to switch windows and `Cmd+Q` to close the active window. Ghostty handles its own `Cmd`/`Option` editing shortcuts.
+- **Retro cursor**: a pixel-art rotating hourglass appears while the system is busy or an application is starting.
+- **Default workspace**: Ghostty as the default terminal, Dolphin with Miller columns and hidden files shown, and a `~/Data` directory with a shortcut on `~/Desktop/Data`.
 
 ## Applications
 
@@ -27,31 +26,31 @@ Fresh installations include only the minimal dvilOS desktop and core tools: **dv
 
 ### Available in dvilOS Store
 
-All additional applications — including Firefox on fresh installations — are optional and can be installed or removed from **dvilOS Store**, backed by the curated catalog in [`dieg0v/dvilOS-store`](https://github.com/dieg0v/dvilOS-store) plus the **Nixpkgs (Advanced)** search tab. The Store fetches the catalog from the `main` branch of that repository and falls back to its cached copy or the bundled catalog when offline. **Try** (`nix run`) runs supported applications without installing them; it is not available for Docker, Virt-Manager, Grok Bot, KDE Utilities, or AutoFirma. In the Live session, you can browse and try applications, but installing and removing them requires an installed system.
+All additional applications — including Firefox on fresh installations — are optional and can be installed or removed from **dvilOS Store**, which offers a curated catalog of applications plus the **Nixpkgs (Advanced)** search tab. **Try** runs supported applications without installing them; it is not available for Docker, Virt-Manager, Grok Bot, KDE Utilities, or AutoFirma. In the Live session, you can browse and try applications, but installing and removing them requires an installed system.
 
 - **Browsers**: Firefox, Google Chrome
-- **Development**: Visual Studio Code, Cursor, Zed, Docker + Docker Compose, lazydocker, Gitnuro, FileZilla, Beekeeper Studio, Postman, Grok Bot (`pkgs/grok-bot.nix`)
+- **Development**: Visual Studio Code, Cursor, Zed, Docker + Docker Compose, lazydocker, Gitnuro, FileZilla, Beekeeper Studio, Postman, Grok Bot
 - **Communication & Calendar**: Thunderbird, Telegram
-- **Office & Utilities**: LibreOffice (Qt6 + `es_ES` dictionary), Okular, Gwenview, Kate, KCalc, Ark, AutoFirma + Configurador FNMT (integrated with Firefox when both are installed)
+- **Office & Utilities**: LibreOffice (with Spanish dictionary), Okular, Gwenview, Kate, KCalc, Ark, AutoFirma + Configurador FNMT (integrated with Firefox when both are installed)
 - **Downloads**: Motrix
 - **Backups**: Vorta (BorgBackup), for encrypted, deduplicated incremental backups
 - **Media**: Spotify, VLC
 - **Virtualization**: Virt-Manager with libvirt, QEMU/KVM, swtpm, and SPICE USB redirection
 
-dvilOS Store also manages **independent application updates** via its **Updates** tab:
+dvilOS Store also manages **independent application updates** via its **Updates** tab. Applications you have not updated from the Store are updated together with the system.
 
-- **Update all** moves Store apps to the latest Nixpkgs unstable commit and saves it as a machine-local pin in `/etc/dvilos/apps-pins.json`. Once that pin exists, OS upgrades keep using it. Without a pin, unheld apps follow the base OS release's Nixpkgs and change with OS upgrades. Grok Bot, AutoFirma, Configurador FNMT, and supporting services such as the Docker daemon and QEMU follow the dvilOS release or their own flake input.
-- **Keep this version** holds an individual app on its current Nixpkgs commit. If some apps fail to build during **Update all**, the Store automatically holds them at their previous version and retries the update for the rest. Manual holds remain until you release them; automatically held apps are retried on the next **Update all**.
-- **Choose version** lets you switch a held app to another Nixpkgs commit: the latest available one, a previously recorded one, the current Store pin, or the base OS release's commit.
-- **Export apps…** saves your installed Store apps, extra packages, and pins to a JSON file. **Import apps…**, after confirmation, replaces the current machine's Store apps, extra packages, and pins with the contents of that file.
+- **Update all** updates Store apps to the latest available versions. Afterwards, system updates leave these application versions unchanged. Grok Bot, AutoFirma, Configurador FNMT, and supporting services such as the Docker daemon and QEMU follow the dvilOS release or their own update source.
+- **Keep this version** holds an individual app on its current version. If some apps fail to update during **Update all**, the Store automatically keeps them at their previous version and retries the update for the rest. Manual holds remain until you release them; automatically held apps are retried on the next **Update all**.
+- **Choose version** lets you switch a held app to another version: the latest available one, a previously recorded one, the current Store version, or the version included with the dvilOS release.
+- **Export apps…** saves your installed Store apps, extra packages, and their version settings to a JSON file. **Import apps…**, after confirmation, replaces the current machine's Store apps, extra packages, and their version settings with the contents of that file.
 
 If applying a Store change fails, the Store restores the previous configuration.
 
 ## Hardware
 
-- **Broadcom Wi-Fi**: redistributable firmware for `brcmfmac` (e.g. MacBook Pro 2017 A1708) and the `broadcom-sta` (`wl`) driver for BCM4360 Macs (e.g. MacBook Air 2015).
-- **FaceTime HD webcam**: the `facetimehd` driver and its firmware are enabled in both the Live ISO and installed systems (e.g. MacBook Air 2015).
-- **Bluetooth**: enabled by default and powered on at boot; Plasma 6 includes BlueDevil for the tray applet and device management.
+- **Broadcom Wi-Fi**: supported on Intel Macs such as the MacBook Pro 2017 (A1708) and MacBook Air 2015 (BCM4360).
+- **FaceTime HD webcam**: supported in both the Live ISO and installed systems (e.g. MacBook Air 2015).
+- **Bluetooth**: enabled by default and powered on at boot; manage devices from the Bluetooth tray applet.
 
 ## Live ISO and Installation
 
@@ -65,7 +64,7 @@ Optionally verify the download before flashing:
 
 ### Split ISO downloads
 
-GitHub Releases limits individual files to 2 GiB. When the Live ISO is larger than 1900 MiB, it is published in parts of up to 1900 MiB each (`dvilOS-<version>-x86_64.iso.part00`, `dvilOS-<version>-x86_64.iso.part01`, ...) together with `dvilOS-<version>-x86_64.iso.sha256`. Download every part and the `.sha256` file, join the parts back into the ISO, and verify the checksum before flashing.
+Some releases publish the Live ISO in parts (`dvilOS-<version>-x86_64.iso.part00`, `dvilOS-<version>-x86_64.iso.part01`, ...) together with `dvilOS-<version>-x86_64.iso.sha256`. Download every part and the `.sha256` file, join the parts back into the ISO, and verify the checksum before flashing.
 
 **macOS / Linux**
 
@@ -131,74 +130,17 @@ The boot menu is hidden by default, both on the Live USB and on the installed sy
 
 To choose the startup disk (for example the Live USB), use the firmware's boot picker: on Macs hold **Option (⌥)** while powering on; on PCs it is usually F12, F11 or F9, depending on the manufacturer.
 
-### Build the ISO
-
-GitHub Actions builds and attaches the Live ISO to the corresponding GitHub Release whenever a `v*` tag is pushed. The tag must match the `VERSION` file. It can also be started manually from the **Release Live ISO** workflow for a chosen tag or, if none is given, the latest `v*` tag. If the ISO exceeds 1900 MiB, the workflow splits it into parts (see [Split ISO downloads](#split-iso-downloads)). ISO files are retained for the three newest releases that contain them; older releases and their tags remain available.
-
-To build it locally:
-
-```bash
-nix build .#nixosConfigurations.dvilOS-iso.config.system.build.isoImage
-```
-
 ## Desktop Controls
 
-- Mouse and touchpad pointer speed defaults to `0.6`, with inverted (natural) scrolling disabled. The top-bar clock hides the date by default. These defaults are applied once; later changes in System Settings are preserved.
+- Inverted (natural) scrolling is disabled by default. The top-bar clock hides the date by default. These defaults are applied once; later changes in System Settings are preserved.
 - `Cmd+Space` or `Alt+Space` opens **Fuzzel**.
 - `Cmd+D` is available to applications and does not show the desktop.
 - On Apple keyboards in media-key mode, **F3** opens **Overview** and **F4** opens **Fuzzel**. Overview also opens with `Ctrl+Up`.
 - `Alt+Tab` or `Cmd+Tab` switches between windows from all virtual desktops. There are two virtual desktops; switch between them with `Ctrl+Left` and `Ctrl+Right`.
 
-## Repository Layout
+## Machine-Local Configuration (`/etc/dvilos/local.nix`)
 
-```text
-.
-├── flake.nix                  # Flake inputs (nixpkgs, home-manager, plasma-manager, xremap, autofirma-nix)
-├── configuration.nix          # Base system, dvilOS branding, locale, user, and ~/Data tmpfiles
-├── hardware-configuration.nix # Fallback hardware and filesystem mounts
-├── home.nix                   # Home Manager + Plasma 6, Fuzzel, Crystal Dock, Ghostty, cursor, and theme setup
-├── VERSION                    # Current dvilOS version
-├── modules/
-│   ├── apps.nix               # Optional desktop, dev, office, Docker, and Spanish e-signature tools
-│   ├── apps-catalog.nix       # IDs accepted by selectedApps
-│   ├── apps-pins.nix          # Machine-local Nixpkgs pins for applications
-│   ├── apps-selection.nix     # Application selection from selectedApps or includeApps
-│   ├── boot.nix               # Plymouth boot splash
-│   ├── desktop.nix            # Plasma 6, SDDM theme, PipeWire, fonts, Ghostty software-GL wrapper
-│   ├── extra-packages.nix     # Additional Nixpkgs packages from extraPackages
-│   ├── hardware-mac.nix       # Broadcom Wi-Fi, FaceTime HD webcam, firmware, and Bluetooth
-│   ├── iso.nix                # Live desktop ISO
-│   ├── keyboard.nix           # macOS-style xremap keybindings
-│   ├── store.nix              # dvilOS Store installation and authorization
-│   └── updater.nix            # System updater and update-check timer
-├── pkgs/
-│   ├── dvilos-cursors.nix     # Custom cursor theme with retro rotating hourglass busy cursor
-│   ├── dvilos-hourglass.nix   # KWin hourglass effect for application launches
-│   ├── dvilos-icons.nix       # dvilOS brand icons
-│   ├── dvilos-store.nix       # dvilOS Store package
-│   ├── grok-bot.nix           # Official Linux .deb package for Grok Bot
-│   └── virtio-gpu-detection.nix # Virtio GPU detection for software rendering
-├── files/                     # Installer, Store, updater widget, boot assets, desktop themes, and migrations
-└── .github/workflows/         # Release Live ISO workflow
-```
-
-## Usage
-
-Rebuild and activate the configuration:
-
-```bash
-sudo nixos-rebuild switch --impure --flake /etc/nixos#dvilOS
-```
-
-## Machine-Local Configuration (`/etc/dvilos/`)
-
-Machine-specific identity and regional settings live outside this repository so the public flake stays free of usernames, passwords, and SSH keys:
-
-- `/etc/dvilos/local.nix`: sets `hostname`, `username`, `fullName`, optional public `authorizedKeys`, `timezone`, `locale`, `keymap`, `includeApps`, `selectedApps`, and `extraPackages` (passwords are never stored in Nix files; they live only as hashes in `/etc/shadow`).
-- `/etc/dvilos/hardware-configuration.nix`: machine-specific disk and hardware configuration. If it does not exist, the repository's `hardware-configuration.nix` is used.
-- `/etc/dvilos/apps-pins.json`: machine-local Nixpkgs pin, per-app holds, and commit history managed by dvilOS Store (absent on fresh installs, which default to the release's own Nixpkgs).
-
-Example `/etc/dvilos/local.nix` for a fresh installation:
+Your computer's name, user, and regional settings are stored in `/etc/dvilos/local.nix`:
 
 ```nix
 {
@@ -209,28 +151,30 @@ Example `/etc/dvilos/local.nix` for a fresh installation:
   timezone = "Europe/Madrid";
   locale = "es_ES.UTF-8";
   keymap = "es";
-  includeApps = false;
   selectedApps = [ ];
   extraPackages = [ ];
 }
 ```
 
-If omitted, `hostname`, `username`, `fullName`, `authorizedKeys`, `timezone`, `locale`, and `keymap` default to the values shown above. `keymap` sets both the console and graphical keyboard layouts.
+- `authorizedKeys` is an optional list of public SSH keys. Passwords are never stored in this file.
+- `keymap` sets both the console and graphical keyboard layouts.
+- `selectedApps` is managed by dvilOS Store.
+- `extraPackages` is an optional list of additional Nixpkgs packages, for example `[ "gimp" "kdePackages.kdenlive" ]`. The Store also records some of its installed applications here.
 
-`selectedApps` is managed by dvilOS Store and takes precedence over `includeApps`. It installs only the listed integrated applications (including `firefox`) on top of the base system and dvilOS Store. The available IDs are defined in `modules/apps-catalog.nix`; an empty list, as written by the installer, installs no additional integrated applications. When `selectedApps` is present, changing only `includeApps` has no effect.
+After editing the file, apply your changes:
 
-`includeApps` is the legacy setting used only when `selectedApps` is omitted. It defaults to `true`, so older installations keep all applications from `modules/apps-catalog.nix`; `false` installs none of them. When dvilOS Store next installs, removes, or imports applications, it writes an explicit `selectedApps` list.
-
-`extraPackages` is an optional list of additional Nixpkgs attribute names, for example `[ "gimp" "kdePackages.kdenlive" ]`. It defaults to `[ ]`. The Store also records standalone packages here, such as Visual Studio Code and packages installed from the advanced Nixpkgs search. These packages follow the Store Nixpkgs pin in `/etc/dvilos/apps-pins.json`, unless individually held, or the base release Nixpkgs if no pin is set.
+```bash
+sudo nixos-rebuild switch --impure --flake /etc/nixos#dvilOS
+```
 
 ## Updating dvilOS
 
-System versions are tracked in the single `VERSION` file at the repository root and distributed via GitHub Releases:
+dvilOS updates are distributed via GitHub Releases:
 
 - **Top-bar widget**: displays the installed `dvilOS` version, checks for new Releases in the background every 6 hours, highlights available system updates with an orange indicator dot, and asks for confirmation before updating. The confirmation suggests making a backup and offers a shortcut to Vorta, which must be installed from dvilOS Store first. The widget also shows the number of application updates found by the Store's last check, with a shortcut to its **Updates** tab.
 - **CLI**:
-  - `dvilos-update --check --human` — check GitHub Releases and update the local status cache.
-  - `dvilos-update` — fetch the latest GitHub Release over HTTPS and run `sudo nixos-rebuild switch --impure --flake /etc/nixos#dvilOS`.
+  - `dvilos-update --check --human` — check GitHub Releases for updates.
+  - `dvilos-update` — fetch and install the latest GitHub Release.
   - `dvilos-update --main` — update from the `main` branch instead of the latest Release.
   - `dvilos-update --tag <tag>` — update to a specific tag, for example `v0.2.3`.
 
