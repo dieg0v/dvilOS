@@ -58,6 +58,53 @@
       fullName = "dvilOS Live";
       authorizedKeys = [ ];
     };
+  dvilosIso = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      specialArgs = {
+        dvilosLocal = liveLocal;
+        dvilosAppsPins = { };
+        inherit baseNixpkgsRev;
+      };
+      modules = [
+        ./configuration.nix
+        ./modules/iso.nix
+        xremap-flake.nixosModules.default
+        home-manager.nixosModules.home-manager
+        {
+          home-manager.useGlobalPkgs = true;
+          home-manager.useUserPackages = true;
+          home-manager.backupFileExtension = "backup";
+          home-manager.extraSpecialArgs = { dvilosLocal = liveLocal; };
+          home-manager.sharedModules = [ plasma-manager.homeModules.plasma-manager ];
+          home-manager.users.dvilos = import ./home.nix;
+        }
+      ];
+    };
+
+  # nixpkgs writes "terminal_output console" into every GRUB menu entry of the
+  # ISO and has no option to change it. That switches GRUB away from the
+  # graphical theme and shows its empty terminal box while the kernel loads.
+  # Patch the built ISO in place instead of vendoring nixpkgs' iso-image.nix.
+  # The replacement has the same byte length, so the boot records stay intact.
+  patchIsoGrub =
+    iso:
+    dvilosIso.pkgs.runCommand "dvilos-iso-grub-graphics"
+      { nativeBuildInputs = [ dvilosIso.pkgs.python3 ]; }
+      ''
+      mkdir -p $out/iso $out/nix-support
+      iso=$(echo ${iso}/iso/*.iso)
+      name=$(basename "$iso")
+      cp "$iso" "$out/iso/$name"
+      chmod u+w "$out/iso/$name"
+      python3 ${./files/boot/patch-iso-grub.py} "$out/iso/$name"
+      if [ -d ${iso}/nix-support ]; then
+        cp -r ${iso}/nix-support/. $out/nix-support/
+        chmod -R u+w $out/nix-support
+        substituteInPlace $out/nix-support/hydra-build-products \
+          --replace-quiet "$(dirname "$iso")" "$out/iso"
+      fi
+    '';
+
   in
   {
     nixosConfigurations.dvilOS = nixpkgs.lib.nixosSystem {
@@ -79,25 +126,11 @@
         }
       ];
     };
-    nixosConfigurations.dvilOS-iso = nixpkgs.lib.nixosSystem {
-      system = "x86_64-linux";
-      specialArgs = {
-        dvilosLocal = liveLocal;
-        dvilosAppsPins = { };
-        inherit baseNixpkgsRev;
-      };
+    # Same configuration, but with the ISO's GRUB kept in graphics mode.
+    nixosConfigurations.dvilOS-iso = dvilosIso.extendModules {
       modules = [
-        ./configuration.nix
-        ./modules/iso.nix
-        xremap-flake.nixosModules.default
-        home-manager.nixosModules.home-manager
         {
-          home-manager.useGlobalPkgs = true;
-          home-manager.useUserPackages = true;
-          home-manager.backupFileExtension = "backup";
-          home-manager.extraSpecialArgs = { dvilosLocal = liveLocal; };
-          home-manager.sharedModules = [ plasma-manager.homeModules.plasma-manager ];
-          home-manager.users.dvilos = import ./home.nix;
+          system.build.isoImage = nixpkgs.lib.mkForce (patchIsoGrub dvilosIso.config.system.build.isoImage);
         }
       ];
     };

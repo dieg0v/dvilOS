@@ -5,6 +5,7 @@ let
 in
 {
   imports = [
+    ./modules/boot.nix
     ./modules/desktop.nix
     ./modules/keyboard.nix
     ./modules/apps.nix
