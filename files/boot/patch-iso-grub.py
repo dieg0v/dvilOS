@@ -1,18 +1,13 @@
 #!/usr/bin/env python3
-"""Adjust the boot menu configuration inside a built dvilOS ISO, in place.
+"""Hide the boot menus inside a built dvilOS ISO, in place.
 
-Changes, all keeping the byte length, so the ISO layout and boot records
+Changes keep the byte length, so the ISO layout and boot records
 (El Torito, isohybrid MBR/GPT) are unchanged. Uses mmap so the 3+ GB ISO is
 not loaded into memory.
 
-1. GRUB menu entries: comment out 'terminal_output console'. nixpkgs writes it
-   into every entry and has no option to change it; it switches GRUB away from
-   the graphical theme while the kernel loads.
-2. GRUB: hide the menu ('set timeout_style=hidden') and boot the default entry
+1. GRUB: hide the menu ('set timeout_style=hidden') and boot the default entry
    after 2 seconds. Holding Esc during those 2 seconds shows the menu.
-   Also set 'color_normal=white/black' so text printed by gfxterm uses a
-   transparent background (black is transparent over the background image).
-3. Syslinux (BIOS): hide the menu ('MENU HIDDEN') with a 2 second timeout.
+2. Syslinux (BIOS): hide the menu ('MENU HIDDEN') with a 2 second timeout.
 """
 import mmap
 import sys
@@ -29,27 +24,7 @@ def pad(text, length):
 with open(path, "r+b") as f:
     data = mmap.mmap(f.fileno(), 0)
 
-    # 1. Console mode inside GRUB menu entries.
-    marker = b"# Fallback to UEFI console for boot, efifb sometimes has difficulties."
-    old = b"terminal_output console"
-    new = b"#terminal_output consol"
-    entries = 0
-    pos = 0
-    while True:
-        i = data.find(marker, pos)
-        if i < 0:
-            break
-        j = i + len(marker)
-        nl = data.find(b"\n", j)
-        line_end = data.find(b"\n", nl + 1)
-        line = data[nl + 1 : line_end]
-        if line.strip() == old:
-            start = nl + 1 + (len(line) - len(line.lstrip()))
-            data[start : start + len(old)] = new
-            entries += 1
-        pos = j
-
-    # 2. GRUB: hidden menu, 2 s timeout, transparent gfxterm text background.
+    # 1. GRUB: hidden menu, 2 s timeout.
     grub_timeouts = 0
     pos = 0
     while True:
@@ -74,22 +49,7 @@ with open(path, "r+b") as f:
         grub_hidden += 1
         pos = i + len(comment)
 
-    echo_block = b'''echo ""
-echo "Loading graphical boot menu..."
-echo ""
-echo "Press 't' to use the text boot menu on this console..."
-echo ""'''
-    grub_colors = 0
-    pos = 0
-    while True:
-        i = data.find(echo_block, pos)
-        if i < 0:
-            break
-        data[i : i + len(echo_block)] = pad("set color_normal=white/black", len(echo_block))
-        grub_colors += 1
-        pos = i + len(echo_block)
-
-    # 3. Syslinux (BIOS).
+    # 2. Syslinux (BIOS).
     syslinux = 0
     pos = 0
     while True:
@@ -117,11 +77,9 @@ echo ""'''
     data.close()
 
 # Two copies of grub.cfg live on the ISO: /EFI/BOOT/grub.cfg and the one
-# inside /boot/efi.img. Fail if nothing, or an odd number, was patched.
-if entries == 0 or entries % 2 != 0:
-    sys.exit(f"unexpected number of patched GRUB entries: {entries}")
-if (grub_timeouts, grub_hidden, grub_colors) != (2, 2, 2):
-    sys.exit(f"unexpected GRUB menu patches: {grub_timeouts}, {grub_hidden}, {grub_colors}")
+# inside /boot/efi.img.
+if (grub_timeouts, grub_hidden) != (2, 2):
+    sys.exit(f"unexpected GRUB menu patches: {grub_timeouts}, {grub_hidden}")
 if (syslinux, syslinux_hidden) != (1, 1):
     sys.exit(f"unexpected syslinux patches: {syslinux}, {syslinux_hidden}")
-print(f"patched {entries} GRUB menu entries, hid the GRUB and syslinux menus")
+print("hid the GRUB and syslinux menus")

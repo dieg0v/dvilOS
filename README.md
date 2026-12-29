@@ -123,7 +123,7 @@ To show it, **hold Esc while powering on** (or keep tapping it) until the menu a
 - **Live USB**: the menu stays hidden for about 2 seconds before starting dvilOS Live, so there is a short window to press Esc. On UEFI machines the menu offers safe options such as *No modesetting*. On BIOS machines the menu is hidden too, but showing it with Esc is best effort.
 - **Installed system**: hold Esc from the moment the computer turns on. The menu lists the previous dvilOS generations, which is useful if an update causes problems.
 
-On Macs, holding **Option (⌥)** still opens Apple's own boot picker to choose the startup disk.
+To choose the startup disk (for example the Live USB), use the firmware's boot picker: on Macs hold **Option (⌥)** while powering on; on PCs it is usually F12, F11 or F9, depending on the manufacturer.
 
 ### Build the ISO
 

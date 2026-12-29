@@ -81,15 +81,12 @@
       ];
     };
 
-  # nixpkgs writes "terminal_output console" into every GRUB menu entry of the
-  # ISO and has no option to change it. That switches GRUB away from the
-  # graphical theme and shows its empty terminal box while the kernel loads.
-  # Patch the built ISO in place instead of vendoring nixpkgs' iso-image.nix.
-  # The same pass hides the GRUB and syslinux menus (hold Esc to show them).
-  # The replacement has the same byte length, so the boot records stay intact.
+  # nixpkgs has no option to hide the ISO boot menus, so patch the built ISO in
+  # place to hide the GRUB and syslinux menus (hold Esc to show them).
+  # The replacements have the same byte length, so the boot records stay intact.
   patchIsoGrub =
     iso:
-    dvilosIso.pkgs.runCommand "dvilos-iso-grub-graphics"
+    dvilosIso.pkgs.runCommand "dvilos-iso-hidden-menu"
       { nativeBuildInputs = [ dvilosIso.pkgs.python3 ]; }
       ''
       mkdir -p $out/iso $out/nix-support
@@ -127,8 +124,7 @@
         }
       ];
     };
-    # Same configuration, but with the ISO's GRUB kept in graphics mode and
-    # its boot menus hidden.
+    # Same configuration, but with the ISO's boot menus hidden.
     nixosConfigurations.dvilOS-iso = dvilosIso.extendModules {
       modules = [
         {
