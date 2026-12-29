@@ -6,7 +6,7 @@ Changes keep the byte length, so the ISO layout and boot records
 not loaded into memory.
 
 1. GRUB: hide the menu ('set timeout_style=hidden') and boot the default entry
-   after 2 seconds. Pressing F4 during those 2 seconds shows the menu.
+   after 2 seconds. Holding Shift during those 2 seconds shows the menu.
 2. Syslinux (BIOS): hide the menu ('MENU HIDDEN') with a 2 second timeout.
 """
 import mmap

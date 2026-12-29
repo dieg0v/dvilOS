@@ -118,13 +118,8 @@ sudo dd if=dvilOS-0.2.0-x86_64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 
 The boot menu is hidden by default, both on the Live USB and on the installed system, which starts directly.
 
-To show it, **hold F4 while powering on** (or keep tapping it) until the menu appears. F4 is used instead of Esc because Esc opens the firmware setup on many PCs, and unlike Shift or Ctrl it is a normal key that all three boot loaders detect the same way:
-
-- **Live USB (UEFI, GRUB)**: the menu stays hidden for about 2 seconds before starting dvilOS Live, so there is a short window to press F4. The menu offers safe options such as *No modesetting*. Esc, and usually a held Shift, also show this menu.
-- **Live USB (BIOS, syslinux)**: the menu is hidden too, and pressing F4 (or almost any other key) during the timeout shows it.
-- **Installed system (systemd-boot)**: hold or tap F4 from the moment the computer turns on. Space and most other normal keys also work; a held Shift or Ctrl alone is usually not detected. The menu lists the previous dvilOS generations, which is useful if an update causes problems.
-
-On Apple keyboards whose top row sends media keys, hold **Fn** together with F4.
+- **Live USB**: hold **Shift** while powering on. The menu stays hidden for about 2 seconds before starting dvilOS Live, and offers safe options such as *No modesetting*. Detecting a held Shift depends on the firmware; if the menu does not appear, Esc or F4 also work (on BIOS machines, almost any key does).
+- **Installed system**: hold **M** while powering on. The menu lists the previous dvilOS generations, which is useful if an update causes problems.
 
 To choose the startup disk (for example the Live USB), use the firmware's boot picker: on Macs hold **Option (⌥)** while powering on; on PCs it is usually F12, F11 or F9, depending on the manufacturer.
 
