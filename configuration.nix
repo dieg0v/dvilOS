@@ -17,6 +17,8 @@ in
 
   # Bootloader (UEFI)
   boot.loader.systemd-boot.enable = true;
+  # Hide the boot menu; hold Esc while powering on to show it.
+  boot.loader.timeout = 0;
   boot.loader.systemd-boot.configurationLimit = 5;
   # Keep installed boot entries focused on dvilOS and its version.
   boot.loader.systemd-boot.extraInstallCommands = lib.mkIf config.boot.loader.systemd-boot.enable ''

@@ -114,6 +114,17 @@ sudo dd if=dvilOS-0.2.0-x86_64.iso of=/dev/sdX bs=4M status=progress oflag=sync
 4. Follow the wizard to choose a disk and create your user. The installer requires you to type `SI` before **erasing the entire selected disk**. Choose the **base** installation (the same lightweight desktop as the Live ISO) or the **customizable** installation with applications. The latter opens an interactive checklist with all applications selected: use the arrow keys to move, **Space** to select or deselect an application, **A** to select or deselect all, **Enter** to confirm, and **Q** or **Esc** to go back. A summary of the selected applications is shown before continuing. You can also encrypt the root partition with **LUKS2**; its passphrase is then required at every boot. The installer needs an internet connection.
 5. When installation finishes, restart the computer and remove the USB drive.
 
+### Boot Menu
+
+The boot menu is hidden by default, both on the Live USB and on the installed system, which starts directly.
+
+To show it, **hold Esc while powering on** (or keep tapping it) until the menu appears:
+
+- **Live USB**: the menu stays hidden for about 2 seconds before starting dvilOS Live, so there is a short window to press Esc. On UEFI machines the menu offers safe options such as *No modesetting*. On BIOS machines the menu is hidden too, but showing it with Esc is best effort.
+- **Installed system**: hold Esc from the moment the computer turns on. The menu lists the previous dvilOS generations, which is useful if an update causes problems.
+
+On Macs, holding **Option (⌥)** still opens Apple's own boot picker to choose the startup disk.
+
 ### Build the ISO
 
 GitHub Actions builds and attaches the Live ISO to the corresponding GitHub Release whenever a `v*` tag is pushed. It can also be started manually from the **Release Live ISO** workflow. If the ISO exceeds 1900 MiB, the workflow splits it into parts (see [Split ISO downloads](#split-iso-downloads)). ISO files are retained for the three newest releases that contain them; older releases and their tags remain available.

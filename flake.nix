@@ -85,6 +85,7 @@
   # ISO and has no option to change it. That switches GRUB away from the
   # graphical theme and shows its empty terminal box while the kernel loads.
   # Patch the built ISO in place instead of vendoring nixpkgs' iso-image.nix.
+  # The same pass hides the GRUB and syslinux menus (hold Esc to show them).
   # The replacement has the same byte length, so the boot records stay intact.
   patchIsoGrub =
     iso:
@@ -126,7 +127,8 @@
         }
       ];
     };
-    # Same configuration, but with the ISO's GRUB kept in graphics mode.
+    # Same configuration, but with the ISO's GRUB kept in graphics mode and
+    # its boot menus hidden.
     nixosConfigurations.dvilOS-iso = dvilosIso.extendModules {
       modules = [
         {

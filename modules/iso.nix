@@ -115,7 +115,9 @@ in
   image.fileName = "dvilOS-${dvilosVersion}-x86_64.iso";
   boot.loader.systemd-boot.enable = lib.mkForce false;
   boot.loader.efi.canTouchEfiVariables = lib.mkForce false;
-  boot.loader.timeout = lib.mkForce 5;
+  # Menu timeout. The built ISO is post-processed to hide the GRUB and
+  # syslinux menus; holding Esc during this time shows the menu.
+  boot.loader.timeout = lib.mkForce 2;
   boot.loader.grub.memtest86.enable = lib.mkForce false;
 
   # The installer downloads the locked flake inputs; omit the extra Nixpkgs
