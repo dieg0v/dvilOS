@@ -121,13 +121,13 @@ in
   '';
 
   home-manager.sharedModules = [
-    {
+    ({ lib, ... }: {
       home.activation = {
         disableDvilosFolderPreviews = lib.hm.dag.entryAfter [ "configure-plasma" "linkGeneration" ] ''
           run ${disableFolderPreviews}
         '';
       };
-    }
+    })
   ];
 
   # Animate Crystal Dock show/hide through KWin's slidingpopups effect.
