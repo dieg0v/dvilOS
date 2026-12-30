@@ -25,6 +25,7 @@ stdenv.mkDerivation {
     qt6.qtbase
     qt6.qtdeclarative
     kdePackages.kwindowsystem
+    kdePackages.kio
   ];
 
   installPhase = ''
@@ -73,20 +74,13 @@ previews = '            previewPlugins: Plasmoid.configuration.previewPlugins\n'
 if text.count(previews) != 1:
     raise SystemExit("FolderView.qml preview settings changed; update folder preview patch")
 
-text = text.replace(previews, """            previewPlugins: {
-                const selected = Array.from(dvilosPreviewPlugins.checkedPlugins || []);
-                const filtered = selected.filter(plugin => plugin !== "directorythumbnail");
-                return filtered.length > 0 ? filtered : ["dvilos-no-preview-plugins"];
-            }
+text = text.replace(previews, """            previewPlugins: dvilosPreviewPlugins.withoutFolders(Plasmoid.configuration.previewPlugins)
 """, 1)
 
 model = '        Folder.FolderModel {\n            id: dir\n'
 if text.count(model) != 1:
     raise SystemExit("FolderView.qml model changed; update folder preview patch")
-text = text.replace(model, """        Folder.PreviewPluginsModel {
-            id: dvilosPreviewPlugins
-            checkedPlugins: Plasmoid.configuration.previewPlugins
-        }
+text = text.replace(model, """        KwikLook.ThumbnailPlugins { id: dvilosPreviewPlugins }
 
 """ + model, 1)
 

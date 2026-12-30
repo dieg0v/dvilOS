@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include <KIO/PreviewJob>
 #include <KWaylandExtras>
 #include <KWindowSystem>
 
@@ -151,6 +152,26 @@ private:
     quint64 m_counter = 0;
 };
 
+class DvilosThumbnailPlugins : public QObject
+{
+    Q_OBJECT
+public:
+    using QObject::QObject;
+
+    Q_INVOKABLE QStringList withoutFolders(const QStringList &configured) const
+    {
+        QStringList plugins = configured.isEmpty()
+            ? KIO::PreviewJob::defaultPlugins()
+            : configured;
+        plugins.removeAll(QStringLiteral("directorythumbnail"));
+        // An empty list would make Folder View use all default plugins.
+        if (plugins.isEmpty()) {
+            plugins.append(QStringLiteral("dvilos-no-preview-plugins"));
+        }
+        return plugins;
+    }
+};
+
 class KwikLookFolderViewPlugin final : public QQmlExtensionPlugin
 {
     Q_OBJECT
@@ -160,6 +181,7 @@ public:
     void registerTypes(const char *uri) override
     {
         qmlRegisterType<KwikLookLauncher>(uri, 1, 0, "Launcher");
+        qmlRegisterType<DvilosThumbnailPlugins>(uri, 1, 0, "ThumbnailPlugins");
     }
 };
 
