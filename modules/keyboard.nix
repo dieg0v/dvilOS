@@ -34,7 +34,7 @@ let
         if last is not None and now - last < 1.0:
             sys.exit(0)
 
-    subprocess.run([
+    command = [
         "${pkgs.systemd}/bin/busctl",
         "--user", "call",
         "org.kde.kglobalaccel",
@@ -43,7 +43,24 @@ let
         "invokeShortcut",
         "s",
         action,
-    ], check=True)
+    ]
+    if sys.argv[1] == "region":
+        # Capture and save as soon as the mouse is released, without opening
+        # the editor. Keep the normal notification. Run outside xremap's sandbox.
+        command = [
+            "${pkgs.systemd}"
+            "/bin/systemd-run",
+            "--user",
+            "--collect",
+            "--quiet",
+            "${pkgs.kdePackages.spectacle}"
+            "/bin/spectacle",
+            "--region",
+            "--background",
+            "--release-capture",
+        ]
+
+    subprocess.run(command, check=True)
   '';
 in
 {
@@ -96,7 +113,7 @@ in
             # layout (Shift+3 = middle dot) does not matter.
             # Cmd+Shift+3: full screen.
             "Super-Shift-3" = { launch = [ "${screenshot}" "full" ]; };
-            # Cmd+Shift+4: rectangular region.
+            # Cmd+Shift+4: capture and save a rectangular region on mouse release.
             "Super-Shift-4" = { launch = [ "${screenshot}" "region" ]; };
             # Cmd+Shift+5: open Spectacle.
             "Super-Shift-5" = { launch = [ "${screenshot}" "panel" ]; };
@@ -229,4 +246,11 @@ in
       ];
     };
   };
+
+  # Start every region selection empty, as on macOS.
+  # User settings still override this system default.
+  environment.etc."xdg/spectaclerc".text = ''
+    [General]
+    rememberSelectionRect=Never
+  '';
 }
