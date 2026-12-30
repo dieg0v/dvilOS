@@ -29,6 +29,8 @@ THEMECONF
   initDolphinSidebar = pkgs.writers.writePython3 "dvilos-init-dolphin-sidebar"
     { } (builtins.readFile ../files/init-dolphin-sidebar.py);
 
+  dolphinScrollbars = pkgs.callPackage ../pkgs/dolphin-scrollbars.nix { };
+
   # Dolphin columns background follows the active color scheme (white in dvilOSLight)
   dolphinStyled = lib.hiPrio (pkgs.symlinkJoin {
     name = "dolphin-${pkgs.kdePackages.dolphin.version}-white-columns";
@@ -39,6 +41,10 @@ THEMECONF
       makeWrapper ${pkgs.kdePackages.dolphin}/bin/dolphin $out/bin/dolphin \
         --run "${disableFolderPreviews}" \
         --run "${initDolphinSidebar}" \
+        --suffix QT_PLUGIN_PATH : "${dolphinScrollbars}/lib/qt-6/plugins" \
+        --set DVILOS_SCROLLBAR_PLUGIN_PATH "${dolphinScrollbars}/lib/qt-6/plugins" \
+        --add-flag "-plugin" \
+        --add-flag "dvilos-dolphin-scrollbars" \
         --add-flags "-stylesheet ${../files/dolphin.qss}"
 
       for f in $out/share/applications/*.desktop; do
