@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "EnabledByDefault": true,
+        "Id": "dviloskwiklookfocus",
+        "License": "GPL-2.0-or-later",
+        "Name": "dvilOS KwikLook focus restoration",
+        "Description": "Return focus to the desktop after closing a KwikLook preview opened from it",
+        "Version": "1.0"
+    },
+    "X-Plasma-API": "javascript"
+}
