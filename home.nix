@@ -634,6 +634,10 @@ in
       }) (lib.range 1 9));
       # Free Meta+B (Cmd+B) for bold.
       org_kde_powerdevil."powerProfile" = [ "Battery" ];
+      # Free Meta+I (Cmd+I) so Dolphin can open Properties. Keep the Tools key.
+      "services/systemsettings.desktop" = {
+        _launch = [ "Tools" ];
+      };
       # Spectacle defaults that use Meta+R would catch Cmd+R in Ghostty.
       "services/org.kde.spectacle.desktop" = {
         RecordRegion = [ ];

@@ -23,6 +23,7 @@ DEVICES = STATE / "pointer-defaults-v1.json"
 SPEED_MARKER = STATE / "migrated-pointer-speed-v2"
 TABBOX_MARKER = STATE / "migrated-tabbox-all-desktops-v1"
 MACOS_SHORTCUTS_MARKER = STATE / "migrated-macos-shortcuts-v1"
+SYSTEMSETTINGS_META_I_MARKER = STATE / "migrated-systemsettings-meta-i-v1"
 POINTER_SPEED = "0.6"
 TOUCHPADS = STATE / "touchpad-defaults-v1.json"
 TOUCHPAD_SPEED = "0.3"
@@ -353,6 +354,33 @@ def migrate_macos_shortcuts():
     MACOS_SHORTCUTS_MARKER.write_text("migrated\n", encoding="utf-8")
 
 
+def migrate_systemsettings_meta_i():
+    """Once: drop Meta+I from System Settings so Dolphin Properties can use Cmd+I."""
+    if SYSTEMSETTINGS_META_I_MARKER.exists():
+        return
+    live = has_owner("org.kde.kglobalaccel")
+    component = "systemsettings.desktop"
+    action = "_launch"
+    meta_i = META | ord("I")
+    if live:
+        keys = [k for k in shortcut(component, action) if k]
+        kept = [k for k in keys if k != meta_i]
+        if kept != keys:
+            set_shortcut(component, action, kept)
+    else:
+        groups = ["services", component]
+        old = read("kglobalshortcutsrc", groups, action, "")
+        if old:
+            parts = old.split(",")
+            active = [k for k in parts[0].split("	") if k and k != "none"]
+            kept = [k for k in active if k != "Meta+I"]
+            if kept != active:
+                parts[0] = "	".join(kept) or "none"
+                write("kglobalshortcutsrc", groups, action, ",".join(parts))
+    STATE.mkdir(parents=True, exist_ok=True)
+    SYSTEMSETTINGS_META_I_MARKER.write_text("migrated\n", encoding="utf-8")
+
+
 def migrate_tabbox():
     # Alt+Tab / Cmd+Tab should include windows from all virtual desktops.
     if TABBOX_MARKER.exists():
@@ -529,6 +557,7 @@ def apply():
         migrate_pointer_speed()
         migrate_tabbox()
         migrate_macos_shortcuts()
+        migrate_systemsettings_meta_i()
         applied = apply_devices()
         if applied:
             apply_touchpads()
