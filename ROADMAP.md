@@ -34,6 +34,7 @@
 - Check the Trash and dvilOS Store icons in the dock (they look wrong).
 - Look into disabling Dolphin tabs and opening everything in a new window.
 - Look into removing Dolphin's editable location bar in the toolbar.
+- Try an alternative file manager, such as Pantheon Files.
 
 ## Fixes
 
