@@ -28,6 +28,39 @@ PlasmoidItem {
     readonly property string openVortaCmd: "nohup vorta >/dev/null 2>&1 &"
     readonly property string runUpdateCmd: "nohup ghostty -e dvilos-update --interactive >/dev/null 2>&1 &"
 
+    // Popup colors follow the active Plasma color scheme. The light values are
+    // the original ones; the dark values are used when the scheme background is dark.
+    readonly property bool darkTheme: {
+        var c = Kirigami.Theme.backgroundColor;
+        return (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) < 0.5;
+    }
+    readonly property color cardColor: darkTheme ? Qt.rgba(1, 1, 1, 0.06) : "#ffffff"
+    readonly property color cardBorderColor: darkTheme ? Qt.rgba(1, 1, 1, 0.14) : "#d1d1d6"
+    readonly property color notesColor: darkTheme ? Qt.rgba(1, 1, 1, 0.04) : "#f5f5f7"
+    readonly property color badgeUpdateColor: darkTheme ? Qt.rgba(245 / 255, 158 / 255, 11 / 255, 0.18) : "#fff4e5"
+    readonly property color badgeOkColor: darkTheme ? Qt.rgba(52 / 255, 199 / 255, 89 / 255, 0.18) : "#eaf7ee"
+    readonly property color badgeUpdateTextColor: darkTheme ? "#fbbf24" : "#b45309"
+    readonly property color badgeOkTextColor: darkTheme ? "#4ade80" : "#15803d"
+    readonly property color warningTextColor: darkTheme ? "#fbbf24" : "#b45309"
+    readonly property color accentTextColor: darkTheme ? "#4da3ff" : "#007aff"
+    readonly property color idleButtonColor: darkTheme ? Qt.rgba(1, 1, 1, 0.10) : "#ededf0"
+    readonly property color idleButtonHoverColor: darkTheme ? Qt.rgba(1, 1, 1, 0.16) : "#e5e5ea"
+    readonly property color idleButtonDownColor: darkTheme ? Qt.rgba(1, 1, 1, 0.22) : "#d1d1d6"
+    readonly property color idleButtonBorderColor: darkTheme ? Qt.rgba(1, 1, 1, 0.18) : "#c7c7cc"
+    readonly property color idleButtonTextColor: darkTheme ? Kirigami.Theme.textColor : "#1d1d1f"
+    readonly property color appUpdatesColor: darkTheme ? Qt.rgba(0, 122 / 255, 1, 0.16) : "#f0f7ff"
+    readonly property color appUpdatesBorderColor: darkTheme ? Qt.rgba(77 / 255, 163 / 255, 1, 0.45) : "#bfdbfe"
+    readonly property color appUpdatesTextColor: darkTheme ? "#93c5fd" : "#1e3a8a"
+    readonly property color backupWarnColor: darkTheme ? Qt.rgba(245 / 255, 158 / 255, 11 / 255, 0.14) : "#fff8eb"
+    readonly property color backupWarnTextColor: darkTheme ? "#fcd34d" : "#92400e"
+
+    // Top bar status dot: orange when there are system or app updates, gray when
+    // the last check failed (or nothing was checked yet), green otherwise.
+    readonly property bool anyUpdates: root.updateAvailable || root.appUpdatesCount > 0
+    readonly property bool statusUnknown: !root.anyUpdates
+        && (root.statusKind === "error" || root.checkedAt.length === 0)
+    readonly property color statusDotColor: root.anyUpdates ? "#ff9f0a" : (root.statusUnknown ? "#8e8e93" : "#34c759")
+
     preferredRepresentation: compactRepresentation
     toolTipMainText: "dvilOS " + root.currentVersion
     toolTipSubText: root.updateAvailable
@@ -122,9 +155,10 @@ PlasmoidItem {
 
     compactRepresentation: Item {
         id: compactRoot
-        Layout.minimumWidth: compactRow.implicitWidth + 14
-        Layout.preferredWidth: compactRow.implicitWidth + 14
-        Layout.maximumWidth: compactRow.implicitWidth + 14
+        // Icon only: fixed square so the panel does not reserve room for text.
+        Layout.minimumWidth: Math.max(compactRoot.height, 28)
+        Layout.preferredWidth: Math.max(compactRoot.height, 28)
+        Layout.maximumWidth: Math.max(compactRoot.height, 28)
         Layout.fillHeight: true
 
         Rectangle {
@@ -133,46 +167,34 @@ PlasmoidItem {
             anchors.bottomMargin: 2
             radius: 6
             color: compactMouse.containsMouse || root.expanded
-                ? Qt.rgba(0, 0, 0, 0.08)
+                ? Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.10)
                 : "transparent"
         }
 
-        RowLayout {
-            id: compactRow
+        Item {
             anchors.centerIn: parent
-            spacing: 5
+            width: 18
+            height: 18
 
-            Item {
-                Layout.preferredWidth: 16
-                Layout.preferredHeight: 16
-
-                Kirigami.Icon {
-                    anchors.fill: parent
-                    source: "system-update-symbolic"
-                    isMask: true
-                    color: Kirigami.Theme.textColor
-                }
-
-                Rectangle {
-                    visible: root.updateAvailable
-                    width: 8
-                    height: 8
-                    radius: 4
-                    color: "#ff9f0a"
-                    border.color: "#ffffff"
-                    border.width: 1
-                    anchors.top: parent.top
-                    anchors.right: parent.right
-                    anchors.topMargin: -1
-                    anchors.rightMargin: -1
-                }
+            Kirigami.Icon {
+                anchors.fill: parent
+                source: "system-update-symbolic"
+                isMask: true
+                color: Kirigami.Theme.textColor
+                opacity: root.checking ? 0.6 : 1
             }
 
-            PlasmaComponents3.Label {
-                text: "dvilOS " + root.currentVersion
-                font.pixelSize: 12
-                font.weight: Font.Medium
-                color: Kirigami.Theme.textColor
+            Rectangle {
+                width: 8
+                height: 8
+                radius: 4
+                color: root.statusDotColor
+                border.color: Kirigami.Theme.backgroundColor
+                border.width: 1
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.topMargin: -2
+                anchors.rightMargin: -2
             }
         }
 
@@ -221,7 +243,7 @@ PlasmoidItem {
 
                     Rectangle {
                         radius: 9
-                        color: root.updateAvailable ? "#fff4e5" : "#eaf7ee"
+                        color: root.updateAvailable ? root.badgeUpdateColor : root.badgeOkColor
                         border.color: root.updateAvailable ? "#f59e0b" : "#34c759"
                         border.width: 1
                         implicitWidth: badgeLabel.implicitWidth + 14
@@ -233,7 +255,7 @@ PlasmoidItem {
                             text: root.updateAvailable ? "Nueva versión" : "Al día"
                             font.pixelSize: 11
                             font.weight: Font.Medium
-                            color: root.updateAvailable ? "#b45309" : "#15803d"
+                            color: root.updateAvailable ? root.badgeUpdateTextColor : root.badgeOkTextColor
                         }
                     }
                 }
@@ -241,8 +263,8 @@ PlasmoidItem {
                 Rectangle {
                     Layout.fillWidth: true
                     radius: 10
-                    color: "#ffffff"
-                    border.color: "#d1d1d6"
+                    color: root.cardColor
+                    border.color: root.cardBorderColor
                     border.width: 1
                     implicitHeight: infoCol.implicitHeight + 20
 
@@ -263,7 +285,7 @@ PlasmoidItem {
                             text: "Nueva versión disponible: dvilOS " + root.latestVersion
                             font.pixelSize: 12
                             font.weight: Font.DemiBold
-                            color: "#007aff"
+                            color: root.accentTextColor
                         }
 
                         PlasmaComponents3.Label {
@@ -279,7 +301,7 @@ PlasmoidItem {
                             visible: !root.updateAvailable && root.statusKind === "error"
                             text: "No se pudo conectar con GitHub Releases."
                             font.pixelSize: 12
-                            color: "#b45309"
+                            color: root.warningTextColor
                             wrapMode: Text.WordWrap
                             Layout.fillWidth: true
                         }
@@ -305,8 +327,8 @@ PlasmoidItem {
                     Layout.fillWidth: true
                     Layout.preferredHeight: Math.min(92, notesText.implicitHeight + 16)
                     radius: 8
-                    color: "#f5f5f7"
-                    border.color: "#d1d1d6"
+                    color: root.notesColor
+                    border.color: root.cardBorderColor
                     border.width: 1
                     clip: true
 
@@ -360,8 +382,8 @@ PlasmoidItem {
                             radius: 6
                             color: root.updateAvailable
                                 ? (updateBtn.down ? "#0062cc" : (updateBtn.hovered ? "#1a88ff" : "#007aff"))
-                                : (updateBtn.down ? "#d1d1d6" : (updateBtn.hovered ? "#e5e5ea" : "#ededf0"))
-                            border.color: root.updateAvailable ? "#007aff" : "#c7c7cc"
+                                : (updateBtn.down ? root.idleButtonDownColor : (updateBtn.hovered ? root.idleButtonHoverColor : root.idleButtonColor))
+                            border.color: root.updateAvailable ? "#007aff" : root.idleButtonBorderColor
                             border.width: 1
                         }
 
@@ -371,7 +393,7 @@ PlasmoidItem {
                             font.weight: Font.Medium
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
-                            color: root.updateAvailable ? "#ffffff" : "#1d1d1f"
+                            color: root.updateAvailable ? "#ffffff" : root.idleButtonTextColor
                         }
                     }
                 }
@@ -380,8 +402,8 @@ PlasmoidItem {
                     visible: root.appUpdatesCount > 0
                     Layout.fillWidth: true
                     radius: 8
-                    color: "#f0f7ff"
-                    border.color: "#bfdbfe"
+                    color: root.appUpdatesColor
+                    border.color: root.appUpdatesBorderColor
                     border.width: 1
                     implicitHeight: appUpdRow.implicitHeight + 14
 
@@ -396,7 +418,7 @@ PlasmoidItem {
                                 ? "1 actualización de app disponible"
                                 : root.appUpdatesCount + " actualizaciones de apps disponibles"
                             font.pixelSize: 12
-                            color: "#1e3a8a"
+                            color: root.appUpdatesTextColor
                             wrapMode: Text.WordWrap
                             Layout.fillWidth: true
                         }
@@ -441,7 +463,7 @@ PlasmoidItem {
                 Rectangle {
                     Layout.fillWidth: true
                     radius: 8
-                    color: "#fff8eb"
+                    color: root.backupWarnColor
                     border.color: "#f59e0b"
                     border.width: 1
                     implicitHeight: backupWarnLabel.implicitHeight + 16
@@ -452,7 +474,7 @@ PlasmoidItem {
                         anchors.margins: 8
                         text: "Te recomendamos hacer una copia de seguridad antes de actualizar."
                         font.pixelSize: 12
-                        color: "#92400e"
+                        color: root.backupWarnTextColor
                         wrapMode: Text.WordWrap
                     }
                 }
