@@ -327,6 +327,7 @@ USAGE
     sed "s|@DVILOS_VERSION@|${dvilosVersion}|g" \
       ${../files/dvilos-updater/contents/ui/main.qml} \
       > $out/share/plasma/plasmoids/org.dvilos.updater/contents/ui/main.qml
+    cp ${../files/dvilos-updater/contents/ui/system-update-symbolic.svg} $out/share/plasma/plasmoids/org.dvilos.updater/contents/ui/system-update-symbolic.svg
   '';
 in
 {

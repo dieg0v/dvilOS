@@ -52,6 +52,9 @@ PlasmoidItem {
     readonly property color appUpdatesBorderColor: darkTheme ? Qt.rgba(77 / 255, 163 / 255, 1, 0.45) : "#bfdbfe"
     readonly property color appUpdatesTextColor: darkTheme ? "#93c5fd" : "#1e3a8a"
     readonly property color backupWarnColor: darkTheme ? Qt.rgba(245 / 255, 158 / 255, 11 / 255, 0.14) : "#fff8eb"
+    readonly property color disabledButtonColor: darkTheme ? Qt.rgba(1, 1, 1, 0.05) : "#f2f2f4"
+    readonly property color disabledButtonBorderColor: darkTheme ? Qt.rgba(1, 1, 1, 0.10) : "#dcdce0"
+    readonly property color disabledButtonTextColor: darkTheme ? Qt.rgba(1, 1, 1, 0.35) : "#a1a1a6"
     readonly property color backupWarnTextColor: darkTheme ? "#fcd34d" : "#92400e"
 
     // Top bar status dot: orange when there are system or app updates, gray when
@@ -178,7 +181,7 @@ PlasmoidItem {
 
             Kirigami.Icon {
                 anchors.fill: parent
-                source: "system-update-symbolic"
+                source: Qt.resolvedUrl("system-update-symbolic.svg")
                 isMask: true
                 color: Kirigami.Theme.textColor
                 opacity: root.checking ? 0.6 : 1
@@ -208,14 +211,20 @@ PlasmoidItem {
     }
 
     fullRepresentation: Item {
+        // Always fit the content, even if Plasma saved a larger popup size:
+        // minimum = preferred = maximum, and Plasma clamps saved sizes to these.
         Layout.minimumWidth: 340
         Layout.preferredWidth: 340
+        Layout.maximumWidth: 340
         Layout.minimumHeight: mainColumn.implicitHeight + 28
         Layout.preferredHeight: mainColumn.implicitHeight + 28
+        Layout.maximumHeight: mainColumn.implicitHeight + 28
 
         ColumnLayout {
             id: mainColumn
-            anchors.fill: parent
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
             anchors.margins: 14
             spacing: 12
 
@@ -375,16 +384,18 @@ PlasmoidItem {
                         topPadding: 6
                         bottomPadding: 6
                         text: "Actualizar"
-                        enabled: !root.checking
+                        enabled: root.updateAvailable && !root.checking
                         Layout.fillWidth: true
                         onClicked: root.confirmingUpdate = true
 
                         background: Rectangle {
                             radius: 6
-                            color: root.updateAvailable
-                                ? (updateBtn.down ? "#0062cc" : (updateBtn.hovered ? "#1a88ff" : "#007aff"))
-                                : (updateBtn.down ? root.idleButtonDownColor : (updateBtn.hovered ? root.idleButtonHoverColor : root.idleButtonColor))
-                            border.color: root.updateAvailable ? "#007aff" : root.idleButtonBorderColor
+                            color: !updateBtn.enabled
+                                ? root.disabledButtonColor
+                                : (updateBtn.down ? "#0062cc" : (updateBtn.hovered ? "#1a88ff" : "#007aff"))
+                            border.color: !updateBtn.enabled
+                                ? root.disabledButtonBorderColor
+                                : (updateBtn.down ? "#0062cc" : "#007aff")
                             border.width: 1
                         }
 
@@ -394,7 +405,7 @@ PlasmoidItem {
                             font.weight: Font.Medium
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
-                            color: root.updateAvailable ? "#ffffff" : root.idleButtonTextColor
+                            color: !updateBtn.enabled ? root.disabledButtonTextColor : "#ffffff"
                         }
                     }
                 }
