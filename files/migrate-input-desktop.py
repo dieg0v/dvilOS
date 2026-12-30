@@ -23,6 +23,9 @@ DEVICES = STATE / "pointer-defaults-v1.json"
 SPEED_MARKER = STATE / "migrated-pointer-speed-v2"
 TABBOX_MARKER = STATE / "migrated-tabbox-all-desktops-v1"
 POINTER_SPEED = "0.6"
+TOUCHPADS = STATE / "touchpad-defaults-v1.json"
+TOUCHPAD_SPEED = "0.3"
+TOUCHPAD_SCROLL = "0.5"
 
 BUSCTL = os.environ.get("DVILOS_BUSCTL") or shutil.which("busctl") or "busctl"
 KWRITE = os.environ.get("DVILOS_KWRITE") or shutil.which("kwriteconfig6") or "kwriteconfig6"
@@ -357,12 +360,55 @@ def apply_devices():
     return True
 
 
+def is_unset_or(value, default):
+    if value is None or str(value).strip() == "":
+        return True
+    try:
+        return float(str(value).replace(",", ".")) == float(default)
+    except ValueError:
+        return True
+
+
+def apply_touchpads():
+    # Slower pointer and scrolling on touchpads, applied once per device.
+    # Values the user customized are preserved.
+    if not has_owner("org.kde.KWin"):
+        return
+    done = set(json.loads(TOUCHPADS.read_text(encoding="utf-8"))) if TOUCHPADS.is_file() else set()
+    changed = False
+    try:
+        for path, p in live_pointer_devices():
+            if not p.get("touchpad"):
+                continue
+            group = ["Libinput", str(p["vendor"]), str(p["product"]), p["name"]]
+            ident = device_id(group)
+            if ident in done:
+                continue
+            if p.get("supportsPointerAcceleration") and is_unset_or(
+                    read("kcminputrc", group, "PointerAcceleration", ""), POINTER_SPEED):
+                set_property(path, "pointerAcceleration", "d", TOUCHPAD_SPEED)
+                write("kcminputrc", group, "PointerAcceleration", TOUCHPAD_SPEED)
+            if "scrollFactor" in p and is_unset_or(read("kcminputrc", group, "ScrollFactor", ""), 1.0):
+                set_property(path, "scrollFactor", "d", TOUCHPAD_SCROLL)
+                write("kcminputrc", group, "ScrollFactor", TOUCHPAD_SCROLL)
+            done.add(ident)
+            changed = True
+    finally:
+        if changed:
+            tmp = TOUCHPADS.with_suffix(".tmp")
+            tmp.write_text(json.dumps(sorted(done), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            os.replace(tmp, TOUCHPADS)
+
+
 def apply():
     with locked():
         migrate_once()
         migrate_pointer_speed()
         migrate_tabbox()
-        return apply_devices()
+        applied = apply_devices()
+        if applied:
+            apply_touchpads()
+        return applied
 
 
 def watch():

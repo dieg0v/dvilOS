@@ -133,7 +133,7 @@ in
     };
     touchpad = {
       tapping = true;
-      accelSpeed = "0.6";
+      accelSpeed = "0.3";
       naturalScrolling = false;
       clickMethod = "clickfinger";
       disableWhileTyping = true;
