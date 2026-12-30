@@ -225,6 +225,12 @@ let
       clock.writeConfig("popupHeight", 450);
     ' && printf "seeded\n" > "$marker"
   '';
+  # Top bar launcher logo: inverted dvilOS logo when the panel background is dark.
+  logoTheme = pkgs.writeShellScript "dvilos-logo-theme" ''
+    export DVILOS_QDBUS="${pkgs.kdePackages.qttools}/bin/qdbus"
+    exec ${pkgs.python3}/bin/python3 ${./files/dvilos-logo-theme.py} "$@"
+  '';
+
 in
 
 {
@@ -456,6 +462,24 @@ in
     Service = {
       Type = "simple";
       ExecStart = "${migrateInputDesktop} --watch";
+      Restart = "on-failure";
+      RestartSec = 2;
+    };
+    Install = {
+      WantedBy = [ "plasma-workspace.target" ];
+    };
+  };
+
+  systemd.user.services.dvilos-logo-theme = {
+    Unit = {
+      Description = "Match the launcher logo to the panel background";
+      PartOf = [ "plasma-workspace.target" ];
+      After = [ "plasma-plasmashell.service" "dvilos-plasma-migrate.service" ];
+      X-Restart-Triggers = [ "${logoTheme}" ];
+    };
+    Service = {
+      Type = "simple";
+      ExecStart = "${logoTheme} --watch";
       Restart = "on-failure";
       RestartSec = 2;
     };

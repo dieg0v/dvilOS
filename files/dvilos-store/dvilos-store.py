@@ -1408,7 +1408,6 @@ class StoreWindow(QMainWindow):
         if watched is self and event.type() in (
             QEvent.Type.ApplicationPaletteChange,
             QEvent.Type.PaletteChange,
-            QEvent.Type.ThemeChange,
         ):
             if hasattr(self, "footer_lbl"):
                 self._apply_styles()

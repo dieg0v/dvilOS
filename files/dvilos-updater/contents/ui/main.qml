@@ -229,7 +229,8 @@ PlasmoidItem {
                     spacing: 8
 
                     Kirigami.Icon {
-                        source: "dvilos"
+                        // Inverted logo when the popup background is dark.
+                        source: root.darkTheme ? "dvilos-dark" : "dvilos"
                         Layout.preferredWidth: 22
                         Layout.preferredHeight: 22
                     }
