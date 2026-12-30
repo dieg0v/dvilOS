@@ -142,5 +142,7 @@
         <Action priority="0" name="toggle_filter"/>
         <!-- Cmd+R reaches Dolphin as Ctrl+R: show the target of a link (macOS Show Original). -->
         <Action name="show_target" shortcut="Ctrl+R"/>
+        <!-- Cmd+I is primary; keep Alt+Return as the second shortcut. -->
+        <Action name="properties" shortcut="Meta+I;Alt+Return;Alt+Enter"/>
     </ActionProperties>
 </gui>

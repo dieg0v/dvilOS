@@ -123,8 +123,8 @@ in
           name = "Dolphin macOS shortcuts";
           application = { only = dolphin; };
           remap = {
-            # Cmd+I: Properties (Alt+Return).
-            "Super-i" = "Alt-enter";
+            # Cmd+I reaches Dolphin unchanged; Properties is bound to Meta+I.
+            "Super-i" = "Super-i";
             # Cmd+Shift+G: go to folder (edit location, Ctrl+L).
             "Super-Shift-g" = "C-l";
             # Cmd+1/2/3: icons, list (details, Ctrl+3), columns (Ctrl+4).
