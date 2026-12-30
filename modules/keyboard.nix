@@ -1,10 +1,50 @@
-{ dvilosLocal, ... }:
+{ dvilosLocal, pkgs, ... }:
 
 let
   ghostty = [ "com.mitchellh.ghostty" "ghostty" "/(?i)ghostty/" ];
   dolphin = [ "org.kde.dolphin" ];
   firefox = [ "firefox" "/(?i)firefox/" ];
   chrome = [ "/(?i)chrom/" ];
+  # xremap dispatches keymap actions on every auto-repeat. Ignore repeated
+  # screenshot shortcuts until one second has passed since the last event.
+  screenshot = pkgs.writers.writePython3 "dvilos-screenshot" { } ''
+    import fcntl
+    import os
+    import subprocess
+    import sys
+    import time
+
+    action = {
+        "full": "FullScreenScreenShot",
+        "region": "RectangularRegionScreenShot",
+        # The same action as Spectacle's Print shortcut.
+        "panel": "_launch",
+    }[sys.argv[1]]
+    state = os.path.join(os.environ["XDG_RUNTIME_DIR"], "dvilos-screenshot.state")
+    with open(state, "a+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        f.seek(0)
+        text = f.read().strip()
+        last = float(text) if text else None
+        now = time.monotonic()
+        f.seek(0)
+        f.truncate()
+        f.write(str(now))
+        f.flush()
+        if last is not None and now - last < 1.0:
+            sys.exit(0)
+
+    subprocess.run([
+        "${pkgs.systemd}/bin/busctl",
+        "--user", "call",
+        "org.kde.kglobalaccel",
+        "/component/org_kde_spectacle_desktop",
+        "org.kde.kglobalaccel.Component",
+        "invokeShortcut",
+        "s",
+        action,
+    ], check=True)
+  '';
 in
 {
   # App-aware macOS-style keyboard shortcuts via xremap (KDE Plasma 6 Wayland).
@@ -52,14 +92,14 @@ in
             "Super-Alt-esc" = "Super-C-esc";
             # Cmd+Shift+Q: log out screen with confirmation (Ctrl+Alt+Del).
             "Super-Shift-q" = "C-Alt-delete";
-            # Screenshots through Spectacle's default shortcuts, matched by key
-            # position so the Spanish layout (Shift+3 = middle dot) does not matter.
-            # Cmd+Shift+3: full screen (Shift+Print).
-            "Super-Shift-3" = "Shift-print";
-            # Cmd+Shift+4: rectangular region (Meta+Shift+Print).
-            "Super-Shift-4" = "Super-Shift-print";
-            # Cmd+Shift+5: open Spectacle (Print).
-            "Super-Shift-5" = "print";
+            # Screenshots through Spectacle, matched by key position so the Spanish
+            # layout (Shift+3 = middle dot) does not matter.
+            # Cmd+Shift+3: full screen.
+            "Super-Shift-3" = { launch = [ "${screenshot}" "full" ]; };
+            # Cmd+Shift+4: rectangular region.
+            "Super-Shift-4" = { launch = [ "${screenshot}" "region" ]; };
+            # Cmd+Shift+5: open Spectacle.
+            "Super-Shift-5" = { launch = [ "${screenshot}" "panel" ]; };
           };
         }
         {
