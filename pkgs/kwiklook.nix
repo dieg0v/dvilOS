@@ -4,7 +4,6 @@
 , stdenv
 , fetchFromGitHub
 , cmake
-
 , pkg-config
 , qt6
 , kdePackages
@@ -22,6 +21,10 @@ stdenv.mkDerivation {
     tag = "v0.9.0";
     hash = "sha256-fd4euyF6SgQlFPnY2MmHDtjTKHjaZ2zG2GLz2m4V1o8=";
   };
+
+  patches = [
+    ./kwiklook-columns.patch
+  ];
 
   strictDeps = true;
 

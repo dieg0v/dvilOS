@@ -1,0 +1,68 @@
+--- a/src/dolphin/dolphinaccess.cpp	2026-12-30 23:11:48.403995760 +0100
++++ b/src/dolphin/dolphinaccess.cpp	2026-12-30 23:11:48.410734578 +0100
+@@ -9,6 +9,7 @@
+ #include <KFileItem>
+ 
+ #include <QAbstractScrollArea>
++#include <QApplication>
+ #include <QCoreApplication>
+ #include <QGraphicsObject>
+ #include <QGraphicsScene>
+@@ -87,6 +88,16 @@
+     }
+     return nullptr;
+ }
++
++QWidget *containerAncestor(QWidget *widget, const QWidget *stopAt)
++{
++    for (QWidget *w = widget; w && w != stopAt; w = w->parentWidget()) {
++        if (w->inherits("KItemListContainer")) {
++            return w;
++        }
++    }
++    return nullptr;
++}
+ } // namespace
+ 
+ const DolphinAccess &DolphinAccess::instance()
+@@ -266,7 +277,39 @@
+ 
+ QWidget *DolphinAccess::containerOf(QWidget *view)
+ {
+-    return qobject_cast<QWidget *>(childInheriting(view, "KItemListContainer"));
++    if (!view) {
++        return nullptr;
++    }
++    auto *base = qobject_cast<QWidget *>(childInheriting(view, "KItemListContainer"));
++    if (base && !base->isHidden()) {
++        return base;
++    }
++    // Miller columns (DolphinColumnsView) hides the base KItemListContainer and
++    // places focus inside the active DolphinColumnPane's KItemListContainer.
++    if (QWidget *focus = QApplication::focusWidget(); focus && view->isAncestorOf(focus)) {
++        if (QWidget *c = containerAncestor(focus, view)) {
++            if (!c->isHidden()) {
++                return c;
++            }
++        }
++    }
++    if (QWidget *win = view->window()) {
++        if (QWidget *winFocus = win->focusWidget(); winFocus && view->isAncestorOf(winFocus)) {
++            if (QWidget *c = containerAncestor(winFocus, view)) {
++                if (!c->isHidden()) {
++                    return c;
++                }
++            }
++        }
++    }
++    QWidget *lastVisible = nullptr;
++    const auto widgets = view->findChildren<QWidget *>();
++    for (QWidget *w : widgets) {
++        if (w != base && w->inherits("KItemListContainer") && !w->isHidden()) {
++            lastVisible = w;
++        }
++    }
++    return lastVisible ? lastVisible : base;
+ }
+ 
+ QObject *DolphinAccess::controllerOf(QWidget *view)
