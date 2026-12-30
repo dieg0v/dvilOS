@@ -1,5 +1,10 @@
 # Roadmap
 
+## Pending checks
+
+- Apply and test moving files without a menu on the same disk (already committed).
+- Test Cmd+I for Properties in Dolphin.
+
 ## Drag and drop
 
 - Copy files when dragging with Option held, showing the green + cursor (Dolphin and desktop).
@@ -18,6 +23,7 @@
 - Cmd+G to find the next match in KDE apps.
 
 - Audit all macOS shortcuts against live bindings.
+- Show macOS shortcuts instead of Linux ones in Dolphin menus.
 
 ## Desktop and apps
 
@@ -28,7 +34,7 @@
 
 ## Fixes
 
-- Fix auto-hiding Dolphin scrollbars (still visible).
+- Fix auto-hiding Dolphin scrollbars (plugin must walk up the parent chain; route the Dolphin daemon through the wrapper).
 - Fix Cmd+Shift+4 region capture.
 - Stop rebuilds from resetting the number of virtual desktops.
 - Crystal Dock doesn't recognize some app IDs (e.g. grok-bot).
