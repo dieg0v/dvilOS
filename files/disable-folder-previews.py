@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Disable Dolphin folder thumbnails once, preserving other preview choices."""
 
 import fcntl

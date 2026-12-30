@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Set Dolphin's Places sidebar to 200 px once; later resizing is preserved."""
 
 import base64
