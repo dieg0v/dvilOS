@@ -23,6 +23,9 @@ needsFullUserModel=false
 THEMECONF
   '';
 
+  disableFolderPreviews = pkgs.writers.writePython3 "dvilos-disable-folder-previews"
+    { } (builtins.readFile ../files/disable-folder-previews.py);
+
   # Dolphin columns background follows the active color scheme (white in dvilOSLight)
   dolphinStyled = lib.hiPrio (pkgs.symlinkJoin {
     name = "dolphin-${pkgs.kdePackages.dolphin.version}-white-columns";
@@ -31,6 +34,7 @@ THEMECONF
     postBuild = ''
       rm $out/bin/dolphin
       makeWrapper ${pkgs.kdePackages.dolphin}/bin/dolphin $out/bin/dolphin \
+        --run "${disableFolderPreviews}" \
         --add-flags "-stylesheet ${../files/dolphin.qss}"
 
       for f in $out/share/applications/*.desktop; do
@@ -106,6 +110,22 @@ THEMECONF
   };
 in
 {
+  # Folders always use their normal icon; images and other files keep previews.
+  environment.etc."xdg/dolphinrc".text = ''
+    [PreviewSettings]
+    Plugins=appimagethumbnail,audiothumbnail,blenderthumbnail,comicbookthumbnail,cursorthumbnail,djvuthumbnail,ebookthumbnail,exrthumbnail,ffmpegthumbs,fontthumbnail,gsthumbnail,imagethumbnail,jpegthumbnail,kraorathumbnail,mobithumbnail,opendocumentthumbnail,rawthumbnail,svgthumbnail,windowsexethumbnail,windowsimagethumbnail
+  '';
+
+  home-manager.sharedModules = [
+    {
+      home.activation = {
+        disableDvilosFolderPreviews = lib.hm.dag.entryAfter [ "configure-plasma" "linkGeneration" ] ''
+          run ${disableFolderPreviews}
+        '';
+      };
+    }
+  ];
+
   # Animate Crystal Dock show/hide through KWin's slidingpopups effect.
   # The overlay makes the system package and the user service use the same build.
   nixpkgs.overlays = [

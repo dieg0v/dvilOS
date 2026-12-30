@@ -69,6 +69,27 @@ text = text.replace(press, """                KwikLook.Launcher { id: kwikLookLa
                         }
                     }
 """, 1)
+previews = '            previewPlugins: Plasmoid.configuration.previewPlugins\n'
+if text.count(previews) != 1:
+    raise SystemExit("FolderView.qml preview settings changed; update folder preview patch")
+
+text = text.replace(previews, """            previewPlugins: {
+                const selected = Array.from(dvilosPreviewPlugins.checkedPlugins || []);
+                const filtered = selected.filter(plugin => plugin !== "directorythumbnail");
+                return filtered.length > 0 ? filtered : ["dvilos-no-preview-plugins"];
+            }
+""", 1)
+
+model = '        Folder.FolderModel {\n            id: dir\n'
+if text.count(model) != 1:
+    raise SystemExit("FolderView.qml model changed; update folder preview patch")
+text = text.replace(model, """        Folder.PreviewPluginsModel {
+            id: dvilosPreviewPlugins
+            checkedPlugins: Plasmoid.configuration.previewPlugins
+        }
+
+""" + model, 1)
+
 path.write_text(text, encoding="utf-8")
 PY
 
