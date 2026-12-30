@@ -1,0 +1,9 @@
+{
+  "KPlugin": {
+    "Category": "Window Management",
+    "Description": "Switch to a virtual desktop and close Overview on a single click",
+    "EnabledByDefault": true,
+    "License": "GPL",
+    "Name": "dvilOS Overview Single-Click"
+  }
+}

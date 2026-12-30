@@ -1,0 +1,16 @@
+--- DesktopBar.qml
++++ DesktopBar.qml
+@@ -76,11 +76,8 @@
+                     Keys.onRightPressed: nextItemInFocusChain(!LayoutMirroring.enabled).forceActiveFocus(Qt.TabFocusReason);
+ 
+                     function activate() {
+-                        if (KWinComponents.SceneView.currentDesktop === delegate.desktop) {
+-                            effect.deactivate()
+-                        } else {
+-                            KWinComponents.SceneView.currentDesktop = delegate.desktop;
+-                        }
++                        KWinComponents.SceneView.currentDesktop = delegate.desktop;
++                        effect.deactivate();
+                     }
+ 
+                     function remove() {

@@ -147,6 +147,25 @@ let
     exit 1
   '';
 
+  loadOverviewClick = pkgs.writeShellScript "dvilos-load-overview-click" ''
+    QDBUS=${pkgs.kdePackages.qttools}/bin/qdbus
+    KREAD=${pkgs.kdePackages.kconfig}/bin/kreadconfig6
+    if [ "$($KREAD --file "${config.xdg.configHome}/kwinrc" --group Plugins --key dvilosoverviewclickEnabled 2>/dev/null)" = false ]; then
+      exit 0
+    fi
+    for _ in $(seq 1 20); do
+      if [ "$($QDBUS org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded dvilosoverviewclick 2>/dev/null)" = true ]; then
+        exit 0
+      fi
+      if [ "$($QDBUS org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect dvilosoverviewclick 2>/dev/null)" = true ]; then
+        exit 0
+      fi
+      sleep 0.5
+    done
+    echo "dvilOS: could not load the overview single-click effect" >&2
+    exit 1
+  '';
+
   migrateInputDesktop = pkgs.writeShellScript "dvilos-migrate-input-desktop" ''
     export DVILOS_BUSCTL="${pkgs.systemd}/bin/busctl"
     export DVILOS_KWRITE="${pkgs.kdePackages.kconfig}/bin/kwriteconfig6"
@@ -409,6 +428,23 @@ in
     };
   };
 
+  # Load the Overview single-click effect in the running compositor after an update.
+  systemd.user.services.dvilos-overview-click = {
+    Unit = {
+      Description = "Load dvilOS Overview single-click effect";
+      PartOf = [ "plasma-workspace.target" ];
+      After = [ "plasma-core.target" "plasma-kwin_wayland.service" ];
+      X-Restart-Triggers = [ "${pkgs.callPackage ./pkgs/dvilos-overview-click.nix { }}" ];
+    };
+    Service = {
+      Type = "oneshot";
+      ExecStart = "${loadOverviewClick}";
+    };
+    Install = {
+      WantedBy = [ "plasma-workspace.target" ];
+    };
+  };
+
   # macOS-style dock: bottom-center, translucent, zooming icons, always auto-hide
   home.activation.seedCrystalDockConfig = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     run ${seedCrystalDock}
@@ -660,6 +696,7 @@ in
       kwinrc.Plugins = {
         blurEnabled = false;
         dviloshourglassEnabled = true;
+        dvilosoverviewclickEnabled = true;
         screenedgeEnabled = false;
         startupfeedbackEnabled = false;
         slidingpopupsEnabled = true;

@@ -2,6 +2,7 @@
 
 let
   dvilosHourglass = pkgs.callPackage ../pkgs/dvilos-hourglass.nix { };
+  dvilosOverviewClick = pkgs.callPackage ../pkgs/dvilos-overview-click.nix { };
   dvilosCursors = pkgs.callPackage ../pkgs/dvilos-cursors.nix { };
   dvilosIcons = pkgs.callPackage ../pkgs/dvilos-icons.nix { };
 
@@ -226,6 +227,7 @@ in
     whitesur-cursors
     dvilosCursors
     dvilosHourglass
+    dvilosOverviewClick
     dvilosIcons
     crystal-dock
     sddmTheme
