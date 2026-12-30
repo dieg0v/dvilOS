@@ -164,7 +164,6 @@ in
     krdp
     discover
     print-manager
-    spectacle
     plasma-workspace-wallpapers
     qrca
   ];

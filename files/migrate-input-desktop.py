@@ -22,6 +22,7 @@ MARKER = STATE / "migrated-input-desktop-v1"
 DEVICES = STATE / "pointer-defaults-v1.json"
 SPEED_MARKER = STATE / "migrated-pointer-speed-v2"
 TABBOX_MARKER = STATE / "migrated-tabbox-all-desktops-v1"
+MACOS_SHORTCUTS_MARKER = STATE / "migrated-macos-shortcuts-v1"
 POINTER_SPEED = "0.6"
 TOUCHPADS = STATE / "touchpad-defaults-v1.json"
 TOUCHPAD_SPEED = "0.3"
@@ -230,6 +231,128 @@ def migrate_once():
     MARKER.write_text("migrated\n", encoding="utf-8")
 
 
+# Qt key codes used to free KWin/Plasma Meta shortcuts for macOS-style Cmd shortcuts.
+META = 0x10000000
+CTRL = 0x04000000
+ALT = 0x08000000
+SHIFT = 0x02000000
+KEY_DOWN = 0x01000015
+CTRL_DOWN = CTRL | KEY_DOWN
+
+
+def _meta(ch):
+    return META | ord(ch)
+
+
+# (component, action, keys to remove)
+MACOS_SHORTCUT_REMOVALS = [
+    ("kwin", "Overview", [_meta("W")]),
+    ("kwin", "Edit Tiles", [_meta("T")]),
+    ("kwin", "Grid View", [_meta("G")]),
+    ("kwin", "Window Quick Tile Top", [META | 0x01000013]),
+    ("kwin", "Window Quick Tile Bottom", [META | KEY_DOWN]),
+    ("kwin", "view_zoom_in", [_meta("+"), _meta("=")]),
+    ("kwin", "view_zoom_out", [_meta("-")]),
+    ("kwin", "view_actual_size", [_meta("0")]),
+    ("org_kde_powerdevil", "powerProfile", [_meta("B")]),
+    ("org.kde.spectacle.desktop", "RecordRegion", [_meta("R"), META | SHIFT | ord("R")]),
+    ("org.kde.spectacle.desktop", "RecordScreen", [META | ALT | ord("R")]),
+    ("org.kde.spectacle.desktop", "RecordWindow", [META | CTRL | ord("R")]),
+] + [
+    ("plasmashell", f"activate task manager entry {n}", [_meta(str(n))])
+    for n in range(1, 10)
+]
+
+
+
+_QT_SPECIAL = {
+    "Up": 0x01000013, "Down": 0x01000015, "Left": 0x01000012, "Right": 0x01000014,
+    "PgUp": 0x01000016, "PgDown": 0x01000017, "Esc": 0x01000000,
+    "Launch (A)": 0x010000AC, "Launch (B)": 0x010000AD,
+    "Launch (0)": 0x010000A2, "Launch (1)": 0x010000A3,
+}
+_QT_MODS = {"Meta": META, "Ctrl": CTRL, "Alt": ALT, "Shift": SHIFT}
+
+
+def _unescape(k):
+    return k.replace("\\t", "\t")
+
+
+def qt_key(name):
+    parts = name.split("+")
+    mods = 0
+    while len(parts) > 1 and parts[0] in _QT_MODS:
+        mods |= _QT_MODS[parts.pop(0)]
+    key = "+".join(parts)
+    if key in _QT_SPECIAL:
+        return mods | _QT_SPECIAL[key]
+    if len(key) == 1:
+        return mods | ord(key.upper())
+    return name
+
+
+def key_name(code):
+    if not isinstance(code, int):
+        return str(code)
+    names = []
+    for label, bit in (("Meta", META), ("Ctrl", CTRL), ("Alt", ALT), ("Shift", SHIFT)):
+        if code & bit:
+            names.append(label)
+    key = code & 0x01FFFFFF
+    special = {v: k for k, v in _QT_SPECIAL.items()}
+    names.append(special.get(key, chr(key) if 0x20 <= key < 0x7F else str(key)))
+    return "+".join(names)
+
+
+def _split_keys(value):
+    active = value.split(",")[0]
+    return [k for k in active.split("\t") if k and k != "none"]
+
+
+def migrate_macos_shortcuts():
+    """Once: free Meta shortcuts that shadow macOS Cmd shortcuts, add Ctrl+Down.
+
+    plasma-manager (overrideConfig = false) does not rewrite shortcut keys that
+    already exist, so existing installs are updated here.
+    """
+    if MACOS_SHORTCUTS_MARKER.exists():
+        return
+    live = has_owner("org.kde.kglobalaccel")
+    file = "kglobalshortcutsrc"
+
+    def current(component, action):
+        if live:
+            return shortcut(component, action)
+        groups = component.split("/")
+        # Offline, the file stores key names; compare them as Qt key codes.
+        return [qt_key(_unescape(k)) for k in _split_keys(read(file, groups, action, ""))]
+
+    def store(component, action, keys):
+        if live:
+            set_shortcut(component, action, keys)
+        else:
+            groups = component.split("/")
+            old = read(file, groups, action, "")
+            parts = old.split(",") if old else ["", "", ""]
+            while len(parts) < 3:
+                parts.append("")
+            parts[0] = "\t".join(key_name(k) for k in keys) if keys else "none"
+            write(file, groups, action, ",".join(parts))
+
+    for component, action, remove in MACOS_SHORTCUT_REMOVALS:
+        keys = [k for k in current(component, action) if k]
+        kept = [k for k in keys if k not in remove]
+        if kept != keys:
+            store(component, action, kept)
+
+    expose = [k for k in current("kwin", "ExposeClass") if k]
+    if CTRL_DOWN not in expose:
+        store("kwin", "ExposeClass", expose + [CTRL_DOWN])
+
+    STATE.mkdir(parents=True, exist_ok=True)
+    MACOS_SHORTCUTS_MARKER.write_text("migrated\n", encoding="utf-8")
+
+
 def migrate_tabbox():
     # Alt+Tab / Cmd+Tab should include windows from all virtual desktops.
     if TABBOX_MARKER.exists():
@@ -405,6 +528,7 @@ def apply():
         migrate_once()
         migrate_pointer_speed()
         migrate_tabbox()
+        migrate_macos_shortcuts()
         applied = apply_devices()
         if applied:
             apply_touchpads()

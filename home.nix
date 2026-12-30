@@ -532,13 +532,41 @@ in
         RunClipboard = [ ];
       };
       # Tapping Meta alone must not open the application launcher; keep Alt+F1
-      plasmashell."activate application launcher" = "Alt+F1";
       # macOS Mission Control and virtual desktop switching (works in UTM too)
       kwin = {
         "Show Desktop" = [ ]; # Free Cmd+D for applications.
-        "Overview" = [ "Ctrl+Up" "Meta+W" "Launch (A)" "Launch (0)" ];
+        # Free Meta+W (Cmd+W) so Ghostty does not open Overview.
+        "Overview" = [ "Ctrl+Up" "Launch (A)" "Launch (0)" ];
         "Switch One Desktop to the Left" = [ "Ctrl+Left" "Meta+Ctrl+Left" ];
         "Switch One Desktop to the Right" = [ "Ctrl+Right" "Meta+Ctrl+Right" ];
+        # Ctrl+Down: windows of the current application (macOS App Expose).
+        "ExposeClass" = [ "Ctrl+F7" "Meta+F7" "Ctrl+Down" ];
+        # Free Meta+T (Cmd+T) so Ghostty does not open the tile editor.
+        "Edit Tiles" = [ ];
+        # Free Meta+Up/Down (Cmd+Up/Down) for document start/end and Dolphin navigation.
+        "Window Quick Tile Top" = [ ];
+        "Window Quick Tile Bottom" = [ ];
+        # Free Meta+Plus/Minus/0 (Cmd+Plus/Minus/0) for application zoom.
+        "view_zoom_in" = [ ];
+        "view_zoom_out" = [ ];
+        "view_actual_size" = [ ];
+        # Free Meta+G (Cmd+G) for find next.
+        "Grid View" = [ ];
+      };
+      # Free Meta+1..9 (Cmd+1..9) for Dolphin views and browser tabs.
+      plasmashell = {
+        "activate application launcher" = "Alt+F1";
+      } // builtins.listToAttrs (map (n: {
+        name = "activate task manager entry " + toString n;
+        value = [ ];
+      }) (lib.range 1 9));
+      # Free Meta+B (Cmd+B) for bold.
+      org_kde_powerdevil."powerProfile" = [ "Battery" ];
+      # Spectacle defaults that use Meta+R would catch Cmd+R in Ghostty.
+      "services/org.kde.spectacle.desktop" = {
+        RecordRegion = [ ];
+        RecordScreen = [ ];
+        RecordWindow = [ ];
       };
     };
 
