@@ -22,7 +22,7 @@ needsFullUserModel=false
 THEMECONF
   '';
 
-  # Dolphin with a pure white background in the empty area to the right of Miller columns
+  # Dolphin columns background follows the active color scheme (white in dvilOSLight)
   dolphinStyled = lib.hiPrio (pkgs.symlinkJoin {
     name = "dolphin-${pkgs.kdePackages.dolphin.version}-white-columns";
     paths = [ pkgs.kdePackages.dolphin ];
