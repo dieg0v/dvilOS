@@ -81,9 +81,9 @@ let
       $QDBUS org.kde.KWin "$path" org.freedesktop.DBus.Properties.Set \
         org.kde.KWin.InputDevice tapAndDrag true >/dev/null 2>&1 || true
 
-      if [ "$($QDBUS org.kde.KWin "$path" org.kde.KWin.InputDevice.supportsClickMethodClickfinger 2>/dev/null)" = "true" ]; then
+      if [ "$($QDBUS org.kde.KWin "$path" org.kde.KWin.InputDevice.supportsClickMethodAreas 2>/dev/null)" = "true" ]; then
         $QDBUS org.kde.KWin "$path" org.freedesktop.DBus.Properties.Set \
-          org.kde.KWin.InputDevice clickMethodClickfinger true >/dev/null 2>&1 || true
+          org.kde.KWin.InputDevice clickMethodAreas true >/dev/null 2>&1 || true
       fi
       if [ "$($QDBUS org.kde.KWin "$path" org.kde.KWin.InputDevice.supportsDisableWhileTyping 2>/dev/null)" = "true" ]; then
         $QDBUS org.kde.KWin "$path" org.freedesktop.DBus.Properties.Set \

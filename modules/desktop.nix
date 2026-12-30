@@ -135,7 +135,7 @@ in
       tapping = true;
       accelSpeed = "0.3";
       naturalScrolling = false;
-      clickMethod = "clickfinger";
+      clickMethod = "buttonareas";
       disableWhileTyping = true;
       horizontalScrolling = true;
       scrollMethod = "twofinger";
