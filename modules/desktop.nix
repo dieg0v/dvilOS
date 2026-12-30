@@ -26,6 +26,9 @@ THEMECONF
   disableFolderPreviews = pkgs.writers.writePython3 "dvilos-disable-folder-previews"
     { } (builtins.readFile ../files/disable-folder-previews.py);
 
+  initDolphinSidebar = pkgs.writers.writePython3 "dvilos-init-dolphin-sidebar"
+    { } (builtins.readFile ../files/init-dolphin-sidebar.py);
+
   # Dolphin columns background follows the active color scheme (white in dvilOSLight)
   dolphinStyled = lib.hiPrio (pkgs.symlinkJoin {
     name = "dolphin-${pkgs.kdePackages.dolphin.version}-white-columns";
@@ -35,6 +38,7 @@ THEMECONF
       rm $out/bin/dolphin
       makeWrapper ${pkgs.kdePackages.dolphin}/bin/dolphin $out/bin/dolphin \
         --run "${disableFolderPreviews}" \
+        --run "${initDolphinSidebar}" \
         --add-flags "-stylesheet ${../files/dolphin.qss}"
 
       for f in $out/share/applications/*.desktop; do

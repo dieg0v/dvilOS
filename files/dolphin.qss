@@ -6,3 +6,8 @@ DolphinColumnsView > QScrollArea > QWidget#qt_scrollarea_viewport,
 DolphinColumnsView > QScrollArea > QWidget#qt_scrollarea_viewport > QWidget {
     background-color: palette(base);
 }
+
+/* Give Places sidebar icons and labels a little more room on the left. */
+PlacesPanel {
+    padding-left: 10px;
+}
