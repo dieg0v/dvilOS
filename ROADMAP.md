@@ -17,14 +17,19 @@
 - Cmd+H to hide the app.
 - Cmd+G to find the next match in KDE apps.
 
+- Audit all macOS shortcuts against live bindings.
+
 ## Desktop and apps
 
+- Enter to rename selected files and folders (Dolphin and desktop).
 - Smaller calendar popup (make 396x450 persist; anything smaller requires a QML change).
 - Default image viewer.
 - Dark logo in "About this system".
 
 ## Fixes
 
+- Fix auto-hiding Dolphin scrollbars (still visible).
+- Fix Cmd+Shift+4 region capture.
 - Stop rebuilds from resetting the number of virtual desktops.
 - Crystal Dock doesn't recognize some app IDs (e.g. grok-bot).
 - dvilos-update checks out the latest tag and can drop newer local commits.
