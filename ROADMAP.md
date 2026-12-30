@@ -3,7 +3,7 @@
 ## Pending checks
 
 - Apply and test moving files without a menu on the same disk (already committed).
-- Test Cmd+I for Properties in Dolphin.
+- Fix Cmd+I for item info in Dolphin (still not working).
 
 ## Drag and drop
 
@@ -31,6 +31,9 @@
 - Smaller calendar popup (make 396x450 persist; anything smaller requires a QML change).
 - Default image viewer.
 - Dark logo in "About this system".
+- Check the Trash and dvilOS Store icons in the dock (they look wrong).
+- Look into disabling Dolphin tabs and opening everything in a new window.
+- Look into removing Dolphin's editable location bar in the toolbar.
 
 ## Fixes
 
