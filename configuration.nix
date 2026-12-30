@@ -13,6 +13,7 @@ in
     ./modules/hardware-mac.nix
     ./modules/updater.nix
     ./modules/store.nix
+    ./modules/kwiklook.nix
   ];
 
   # Bootloader (UEFI)
