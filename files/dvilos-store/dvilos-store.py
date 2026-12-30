@@ -19,8 +19,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from PyQt6.QtCore import QLocale, QProcess, QRect, QSize, Qt, QThread, QTimer, pyqtSignal
-from PyQt6.QtGui import QFont, QIcon
+from PyQt6.QtCore import QEvent, QLocale, QProcess, QRect, QSize, Qt, QThread, QTimer, pyqtSignal
+from PyQt6.QtGui import QFont, QIcon, QPalette
 from PyQt6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -428,6 +428,63 @@ def failure_is_offline(output: str) -> bool:
     ]
     return any(is_network_error(line) for line in errors) or not errors
 
+
+
+
+# Hardcoded light colors of the catalog cards, replaced when the system uses a dark scheme.
+DARK_STYLE_OVERRIDES = """
+            #catalogScroll, #catalogCanvas {
+                background: palette(window);
+            }
+            #catalogCard {
+                background: palette(base);
+                border: 1px solid palette(mid);
+            }
+            #catalogCard:hover {
+                border-color: rgba(0, 122, 255, 0.7);
+                background: palette(base);
+            }
+            #catalogCard #appName {
+                color: palette(window-text);
+            }
+            #catalogCard #mutedText {
+                color: palette(placeholder-text);
+            }
+            #catalogCard #catTag {
+                background: palette(alternate-base);
+                color: palette(placeholder-text);
+            }
+            #catalogCard #secondaryBtn {
+                background: palette(button);
+                border: 1px solid palette(mid);
+                color: palette(button-text);
+            }
+            #catalogCard #secondaryBtn:hover {
+                background: palette(midlight);
+            }
+            #catalogCard #secondaryBtn:disabled {
+                background: palette(window);
+                color: palette(placeholder-text);
+            }
+            #badgeInstalled {
+                color: #4ade80;
+            }
+            #badgePendingAdd {
+                color: #ffb340;
+            }
+            #badgePendingRemove {
+                color: #ff6961;
+            }
+            #dangerBtn {
+                color: #ff6961;
+            }
+"""
+
+
+def system_prefers_dark() -> bool:
+    """True when the active Qt/Plasma color scheme has a dark window background."""
+    window = QApplication.palette().color(QPalette.ColorRole.Window)
+    return window.lightness() < 128
 
 class CatalogFetchThread(QThread):
     loaded = pyqtSignal(dict, str)
@@ -1074,6 +1131,7 @@ class StoreWindow(QMainWindow):
 
         self._build_ui()
         self._apply_styles()
+        self.installEventFilter(self)
         self._load_initial_catalog()
         self._reload_installed()
         self._render_all()
@@ -1344,7 +1402,20 @@ class StoreWindow(QMainWindow):
         fl.addWidget(self.view_log_btn)
         main.addWidget(footer)
 
+    def eventFilter(self, watched, event) -> bool:
+        # Re-apply styles when the system switches between light and dark schemes.
+        # (Watching via event filter instead of overriding changeEvent.)
+        if watched is self and event.type() in (
+            QEvent.Type.ApplicationPaletteChange,
+            QEvent.Type.PaletteChange,
+            QEvent.Type.ThemeChange,
+        ):
+            if hasattr(self, "footer_lbl"):
+                self._apply_styles()
+        return super().eventFilter(watched, event)
+
     def _apply_styles(self) -> None:
+        dark = system_prefers_dark()
         self.setStyleSheet(
             """
             #headerBar {
@@ -1531,6 +1602,7 @@ class StoreWindow(QMainWindow):
                 border-top: 1px solid palette(mid);
             }
             """
+            + (DARK_STYLE_OVERRIDES if dark else "")
         )
 
     def _on_tab_changed(self, idx: int) -> None:
