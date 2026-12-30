@@ -209,8 +209,20 @@ let
       panel.addWidget("org.dvilos.updater");
       panel.addWidget("org.kde.plasma.systemtray");
       const clock = panel.addWidget("org.kde.plasma.digitalclock");
+      // Date and time on one line, e.g. "mié 30 dic 22:18", in 9 pt Inter.
       clock.currentConfigGroup = ["Appearance"];
-      clock.writeConfig("showDate", false);
+      clock.writeConfig("showDate", true);
+      clock.writeConfig("dateFormat", "custom");
+      clock.writeConfig("customDateFormat", "ddd d MMM");
+      clock.writeConfig("dateDisplayFormat", 1);
+      clock.writeConfig("autoFontAndSize", false);
+      clock.writeConfig("fontFamily", "Inter");
+      clock.writeConfig("fontWeight", 400);
+      clock.writeConfig("fontSize", 8);
+      // Smallest calendar popup the stock clock allows.
+      clock.currentConfigGroup = [];
+      clock.writeConfig("popupWidth", 396);
+      clock.writeConfig("popupHeight", 450);
     ' && printf "seeded\n" > "$marker"
   '';
 in
