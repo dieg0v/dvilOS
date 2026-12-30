@@ -61,6 +61,12 @@ in
   environment.etc."dvilos-version".text = "${dvilosVersion}
 ";
 
+  # Move dropped files directly within the same disk. Users can override this default.
+  environment.etc."xdg/kdeglobals".text = ''
+    [KDE]
+    DndBehavior=MoveIfSameDevice
+  '';
+
   environment.etc."xdg/kcm-about-distrorc".text = ''
     [General]
     Name=dvilOS
