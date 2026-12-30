@@ -333,7 +333,16 @@ in
   '';
 
   home.activation.applyDvilosPlasmaTheme = lib.hm.dag.entryAfter [ "configure-plasma" "linkGeneration" ] ''
-    run ${pkgs.kdePackages.kconfig}/bin/kwriteconfig6 --file "${config.xdg.configHome}/plasmarc" --group Theme --key name dvilOS
+    # Defaults only: keep the theme and decorations the user picked.
+    if [ ! -e "${config.xdg.configHome}/kdedefaults/package" ]; then
+      if [ -z "$(${pkgs.kdePackages.kconfig}/bin/kreadconfig6 --file "${config.xdg.configHome}/plasmarc" --group Theme --key name)" ]; then
+        run ${pkgs.kdePackages.kconfig}/bin/kwriteconfig6 --file "${config.xdg.configHome}/plasmarc" --group Theme --key name dvilOS
+      fi
+      if [ -z "$(${pkgs.kdePackages.kconfig}/bin/kreadconfig6 --file "${config.xdg.configHome}/kwinrc" --group org.kde.kdecoration2 --key library)" ]; then
+        run ${pkgs.kdePackages.kconfig}/bin/kwriteconfig6 --file "${config.xdg.configHome}/kwinrc" --group org.kde.kdecoration2 --key library org.kde.kwin.aurorae
+        run ${pkgs.kdePackages.kconfig}/bin/kwriteconfig6 --file "${config.xdg.configHome}/kwinrc" --group org.kde.kdecoration2 --key theme __aurorae__svg__WhiteSur
+      fi
+    fi
     run ${pkgs.coreutils}/bin/rm -f "${config.xdg.cacheHome}"/plasma_theme_*.kcache
   '';
 
@@ -484,7 +493,7 @@ in
       cursor.theme = "dvilOS-cursors";
       colorScheme = "dvilOSLight";
       theme = "dvilOS";
-      windowDecorations = { library = "org.kde.kwin.aurorae"; theme = "__aurorae__svg__WhiteSur"; };    };
+    };
 
     fonts = {
       general = { family = "Inter"; pointSize = 10; };
